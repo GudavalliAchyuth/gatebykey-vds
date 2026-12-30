@@ -65,17 +65,58 @@ Free supports Python text chat with one fixed OpenAI model. You pay for your VDS
 
 ### Connect a rented VDS or a Studio node
 
-The [Connect preview](CONNECT.md) requires operator authorization and your dashboard approval. This example uses an existing rental and allows one potentially billable test after approval.
+[GateByKey Connect](CONNECT.md) requires both your approval in the dashboard and authorization from the operator. These prompts allow one potentially billable test call after both approvals. Use a stopped Python text chat project.
+
+**English · Existing rental**
 
 ```text
-Подключи GateByKey к этому Python-проекту через уже арендованный VDS.
+Connect this Python project to GateByKey using the VDS I already rent.
 https://github.com/anshin000/gatebykey-vds
-Следуй CLAUDE.md и CONNECT.md. Покажи код и дождись моего подтверждения
-в кабинете. После подтверждения разрешаю один платный тестовый запрос.
-Не оформляй аренду и не читай секреты.
+Follow CLAUDE.md and CONNECT.md. Show me the pairing code and wait for
+my dashboard approval and the operator’s authorization. Only then make
+one test call, which may incur a charge. Do not retry it.
+Do not start a new rental or read or print secrets.
 ```
 
-For Studio, specify a Studio node and its public key from the operator. [See the operator guide](CONNECT.md#project-owner-and-operator-only).
+**Русский · Уже арендованный VDS**
+
+```text
+Подключи этот Python-проект к GateByKey через уже арендованный VDS.
+https://github.com/anshin000/gatebykey-vds
+Следуй CLAUDE.md и CONNECT.md. Покажи мне код подключения и дождись
+моего подтверждения в кабинете и разрешения оператора. Только после
+этого выполни один тестовый запрос. Он может быть платным. Не повторяй его.
+Не оформляй новую аренду, не читай и не выводи секреты.
+```
+
+<details>
+<summary><strong>Studio node · Узел Studio</strong></summary>
+
+**English** · Replace `NODE_PUBLIC_HEX` with the node’s public key verified directly with the [operator](CONNECT.md#project-owner-and-operator-only).
+
+```text
+Connect this Python project to GateByKey using my existing Studio node.
+https://github.com/anshin000/gatebykey-vds
+Follow CLAUDE.md and CONNECT.md. Use Studio mode with the verified
+public node key NODE_PUBLIC_HEX. Show me the pairing code and wait for
+my dashboard approval and the operator’s authorization. Only then make
+one test call, which may incur a charge. Do not retry it.
+Do not rent a VDS or read or print secrets.
+```
+
+**Русский** · Замените `NODE_PUBLIC_HEX` на открытый ключ узла, который вы сверили с [оператором](CONNECT.md#project-owner-and-operator-only).
+
+```text
+Подключи этот Python-проект к GateByKey через мой действующий узел Studio.
+https://github.com/anshin000/gatebykey-vds
+Следуй CLAUDE.md и CONNECT.md. Используй режим Studio и проверенный
+открытый ключ узла NODE_PUBLIC_HEX. Покажи мне код подключения и дождись
+моего подтверждения в кабинете и разрешения оператора. Только после
+этого выполни один тестовый запрос. Он может быть платным. Не повторяй его.
+Не арендуй VDS, не читай и не выводи секреты.
+```
+
+</details>
 
 ### Prepare offline
 
@@ -83,12 +124,16 @@ For Studio, specify a Studio node and its public key from the operator. [See the
 
 [Check compatibility without edits](PROMPTS.md#check-compatibility-offline) or use one of these prompts to **change the source code** in a development copy.
 
+**English**
+
 ```text
 Integrate GateByKey into this Python chat project.
 https://github.com/anshin000/gatebykey-vds
 Follow CLAUDE.md, apply the offline integration and verify it.
 Leave credentials and production untouched.
 ```
+
+**Русский**
 
 ```text
 Интегрируй GateByKey в этот Python-проект.
