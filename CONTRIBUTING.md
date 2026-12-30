@@ -12,10 +12,20 @@ Before you start work on an issue, check the assignee and comments. If the issue
 
 Follow [the local setup](README.md#try-it-locally) on Linux with Python 3.12+. From the repository root, activate the virtual environment and run:
 
-```sh
-python -m unittest discover -s tests -v
-bash setup.sh --plan
-```
+### What should I run?
+
+Run each applicable row from the repository root. Discovery under `tests/` does not include either integration directory.
+
+| Files changed | Offline command | What it checks |
+| --- | --- | --- |
+| `gate_connector/`, `system/`, `tests/` | `python3 -m unittest discover -s tests -v` | Node controls and delivery, including simulated provider calls. For installer changes also run `bash setup.sh --plan`. |
+| `integrations/mcp/` | `python -B -m unittest discover -s integrations/mcp -v` | The [MCP bridge](integrations/mcp/README.md#verification) with a fake SDK boundary. |
+| `integrate.py`, `integrations/migrate/` | `python -B -m unittest discover -s integrations/migrate -v` | [Offline preparation](README.md#prepare-offline) in disposable projects without a live provider. |
+
+The [node workflow](.github/workflows/debian.yml) runs the first suite via
+[check-release.sh](tests/check-release.sh). For the integration suites, follow the
+[MCP workflow](.github/workflows/mcp.yml) in a separate development virtual environment.
+Run both when changing the bridge bundled by the migration helper.
 
 For the optional MCP example, use the [separate demo environment](examples/agent-policy/README.md). Leave agent dependencies out of the VDS runtime. For packaging and firewall changes, see the checks under [the workflow](.github/workflows/debian.yml). List any checks you could not run.
 
