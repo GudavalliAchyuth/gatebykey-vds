@@ -4,6 +4,8 @@ import hashlib
 import http.client
 import ipaddress
 import json
+import os
+import socket
 import sqlite3
 import ssl
 import time
@@ -16,6 +18,41 @@ from .diagnostics import event
 from .provider_catalog import resolve
 from .policy import ID, decode, origin, project_response, require, validate
 from .signing import betatransfer_sign
+
+
+def _approved_connect(address, timeout, source_address):
+    """Use the firewall's answer for this exact host, keeping TLS and Host unchanged."""
+    host, port = address
+    require(port == 443)
+    routes = json.loads(Path("/run/gatebykey-routes.json").read_bytes())
+    if host not in routes:
+        # Manual pins are still enforced by nftables.
+        return socket.create_connection(address, timeout, source_address)
+    values = routes[host]
+    require(type(values) is list and 1 <= len(values) <= 128)
+    for value in values:
+        require(type(value) is str and "%" not in value)
+        addr = ipaddress.ip_address(value)
+        require(addr.is_global and not addr.is_multicast and not addr.is_reserved
+                and not getattr(addr, "ipv4_mapped", None))
+    deadline = time.monotonic() + timeout
+    for value in values:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        try:
+            return socket.create_connection((value, port), remaining, source_address)
+        except OSError:
+            # Only TCP setup can fail over. No TLS handshake or HTTP request yet.
+            continue
+    raise OSError("No reachable approved address")
+
+
+def https_connection(*args, **kwargs):
+    conn = http.client.HTTPSConnection(*args, **kwargs)
+    if os.environ.get("GATEBYKEY_NETWORK_PLAN") == "1":
+        conn._create_connection = _approved_connect
+    return conn
 
 
 def initialize(path):
@@ -83,7 +120,7 @@ def _send(job, profile, fields, credentials, ca_file):
             headers["Stripe-Version"] = "2025-03-31.basil"
             headers["Idempotency-Key"] = job["id"]
 
-    with closing(http.client.HTTPSConnection(target.hostname, target.port, context=context, timeout=10)) as conn:
+    with closing(https_connection(target.hostname, target.port, context=context, timeout=10)) as conn:
         conn.connect()
         # Check the actual TLS peer, not a second DNS lookup. No HTTP data sent yet.
         peer = ipaddress.ip_address(conn.sock.getpeername()[0])

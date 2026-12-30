@@ -6,6 +6,7 @@ ConditionPathExists=!/etc/gatebykey/recovery.hold
 ConditionPathExists=/var/lib/gatebykey/node.json
 [Service]
 User=gatebykey
+Environment=GATEBYKEY_NETWORK_PLAN=1
 Group=gatebykey
 WorkingDirectory=/opt/gatebykey
 ExecStart=/usr/bin/python3 -EsB -m gate_connector.selfhost --home /var/lib/gatebykey run

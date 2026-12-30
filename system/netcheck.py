@@ -1,6 +1,7 @@
 """Compare live nft rules to the approved plan, and alert on DNS drift."""
 import ipaddress
 import fcntl
+import grp
 import os
 import tempfile
 import json
@@ -85,6 +86,16 @@ def verify(offline=False):
         raise
     if normalized(isolated) != normalized(subprocess.check_output(listing)):
         raise ValueError("active rules differ")
+    # Publish only verified dynamic destinations, never credentials or writable rules.
+    active = ETC / "approved.json"
+    cfg, found = json.loads(active.read_text()) if active.is_file() else (read_config(), {})
+    routes = {host: found.get(host, []) for host in cfg.get("https_hosts", [])}
+    dest = Path("/run/gatebykey-routes.json")
+    with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as f:
+        f.write(json.dumps(routes, sort_keys=True).encode())
+        os.fchown(f.fileno(), 0, grp.getgrnam("gatebykey").gr_gid)
+        os.fchmod(f.fileno(), 0o640)
+    os.replace(f.name, dest)
 
 
 def dns():

@@ -13,14 +13,19 @@ import sys
 import time
 from pathlib import Path
 from uuid import UUID
-from urllib.request import build_opener, HTTPRedirectHandler, ProxyHandler, Request
+from urllib.request import build_opener, HTTPSHandler, HTTPRedirectHandler, ProxyHandler, Request
 
 from nacl.signing import SigningKey
 
-from .executor import initialize as initialize
+from .executor import initialize as initialize, https_connection
 from .policy import decode, require
 from .secure import encode, seal, sign, execute_signed, digest
 from .local_policy import check_profile
+
+
+class RelayHTTPS(HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(https_connection, req)
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -38,7 +43,7 @@ def call(base, action, packet):
     headers = {"Content-Type": "application/json"}
     req = Request(base + "/relay/" + action + "/", data=encode(packet), headers=headers)
     try:
-        with build_opener(ProxyHandler({}), NoRedirect()).open(req, timeout=15) as result:
+        with build_opener(ProxyHandler({}), NoRedirect(), RelayHTTPS()).open(req, timeout=15) as result:
             raw = result.read(98305)
     except HTTPError as exc:
         if exc.code in (408, 425, 429) or 500 <= exc.code < 600:

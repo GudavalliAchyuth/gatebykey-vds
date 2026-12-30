@@ -37,6 +37,7 @@
 !/system/gatebykey-watch.service
 !/system/gatebykey-watch.timer
 !/tests/test_lifecycle.py
+!/tests/test_routes.py
 !/OPERATIONS.md
 !/VERSION
 !/system/gatebykey-backup.service
