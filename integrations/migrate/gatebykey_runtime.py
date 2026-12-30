@@ -76,6 +76,15 @@ def request(ctx, *, model, messages, max_tokens=_DEFAULT):
 
 def send(**kwargs):
     home, sdk = os.environ.get("GBK_APP_HOME"), os.environ.get("GBK_SDK_DIR")
+    marker = Path(__file__).with_name("connection.id")
+    if marker.is_file():
+        from uuid import UUID
+
+        binding = marker.read_text("ascii")
+        if UUID(binding).hex != binding or marker.is_symlink() or home or sdk:
+            raise RuntimeError("GateByKey binding conflict. Check the app identity and service environment.")
+        private = Path.home() / ".gatebykey" / "apps" / binding
+        return request(context(private, private / "sdk"), **kwargs)
     if not home or not sdk:
         raise RuntimeError("GateByKey needs an owner binding. Set GBK_APP_HOME and GBK_SDK_DIR.")
     if not Path(home).is_absolute() or not Path(sdk).is_absolute():

@@ -8,6 +8,8 @@ Work on a stopped development checkout or branch with a recovery point. Use a se
 
 **Only for an explicit credential transfer with a pre-authorized isolated `gatebykey_migrate` tool**, follow [the migration instructions](integrations/migrate/gatebykey-migrate/SKILL.md) instead of the steps below. Use only that tool. Never fall back to editing the app if the tool is absent, a migration is pending or it fails. An offline integration must never invoke this tool.
 
+**For an explicit live connection via rented VDS or Studio**, follow [CONNECT.md](CONNECT.md) in a separate reviewed checkout. Show the code and approval URL immediately, then wait using the finish command. Never use offline apply first. Do not start a rental, accept recurring payments, access an operator key, read private binding files, or run the operator command as the agent. A live connection permits one potentially billable test after the owner approves. Report success only on `connected` with `probe=passed`.
+
 **Otherwise, prepare the code offline.** Use the current application directory as the project. This works from a fresh machine with Git and Python 3.12+ and needs no account, MCP, pip or provider key. The only network operation is fetching this public repository.
 
 1. Clone the provided HTTPS repository to a new temporary directory **outside** the app. Inspect this guide and the installer in that checkout. Record the commit. If the user gave a specific revision, check it out and confirm it before running anything. Keep the application directory as the working directory.

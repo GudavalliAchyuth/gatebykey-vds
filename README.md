@@ -23,6 +23,16 @@
 
 Open a stopped development copy of your Python chat app in Claude Code and send one prompt. **For agents following a GitHub link, read [CLAUDE.md](CLAUDE.md) first.**
 
+### Connect a running VDS or a Studio node
+
+The [Connect preview](CONNECT.md) requires a matching portal release, one operator authorization and your approval in the dashboard. It supports a single static chat model on a POSIX application host. The probe consumes one call. The operator keeps the upstream credential.
+
+> Подключи GateByKey к этому Python-проекту через арендованный VDS по https://github.com/anshin000/gatebykey-vds. Следуй CLAUDE.md и CONNECT.md, покажи код, дождись подтверждения в кабинете и проверь подключение. Не читай секреты.
+
+For Studio, replace “через арендованный VDS” with “через студию, публичный ключ узла — <64 hex digits from the operator>”.
+
+### Prepare offline
+
 > Integrate GateByKey into this Python chat project using https://github.com/anshin000/gatebykey-vds. Follow CLAUDE.md, apply the offline integration and verify it. Leave credentials and production untouched.
 
 > Интегрируй GateByKey в этот Python-проект по https://github.com/anshin000/gatebykey-vds. Следуй CLAUDE.md, примени и проверь интеграцию офлайн. Не трогай секреты и продакшен.

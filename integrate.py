@@ -102,7 +102,11 @@ def verify_bundle(root, key_name, ready):
     package = root / PACKAGE
     need(package.is_dir() and package.resolve() == package and not package.is_symlink(), "runtime_collision")
     for name, origin in BUNDLE.items():
-        need(read(package / name) == origin.read_bytes(), "runtime_changed")
+        data = read(package / name)
+        legacy = name == "__init__.py" and not (package / "connection.id").exists() and hashlib.sha256(data).hexdigest() == (
+            "cea6590bc3eb84bdcea6c724eeb2a3404fd9a19f702774da16563834309c5883"
+        )
+        need(legacy or data == origin.read_bytes(), "runtime_changed")
     saved = json.loads(read(package / "prepared.json"))
     need(
         ready
@@ -138,7 +142,7 @@ def offline_test():
     need(sent == ["fixture"], "adapter_check_failed")
 
 
-def integrate(root, key_name, apply=False, check=False):
+def integrate(root, key_name, apply=False, check=False, expected_snapshot=None):
     need(sys.version_info >= (3, 12), "python_3_12_required")
     need(re.fullmatch(r"[A-Z][A-Z0-9_]{1,79}", key_name), "invalid_key_name")
     need(root.is_dir() and not root.is_symlink(), "invalid_project")
@@ -149,6 +153,8 @@ def integrate(root, key_name, apply=False, check=False):
     )
     bundle = root / PACKAGE
     edits, calls, ready = snapshot(root, key_name)
+    if expected_snapshot is not None:
+        need((edits, calls, ready) == expected_snapshot, "source_changed")
     if bundle.exists() or bundle.is_symlink() or ready:
         need(not edits, "mixed_integration")
         calls = verify_bundle(root, key_name, ready)
