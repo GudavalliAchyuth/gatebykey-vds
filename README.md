@@ -19,6 +19,16 @@
 
 > **Release candidate for public review.** Start with synthetic credentials. The browser demos and the local policy demo make no live purchases or model calls.
 
+## Integrate with Claude Code
+
+Open a stopped development copy of your Python chat app in Claude Code and send one prompt. **For agents following a GitHub link, read [CLAUDE.md](CLAUDE.md) first.**
+
+> Integrate GateByKey into this Python chat project using https://github.com/anshin000/gatebykey-vds. Follow CLAUDE.md, apply the offline integration and verify it. Leave credentials and production untouched.
+
+> Интегрируй GateByKey в этот Python-проект по https://github.com/anshin000/gatebykey-vds. Следуй CLAUDE.md, примени и проверь интеграцию офлайн. Не трогай секреты и продакшен.
+
+Git and Python 3.12+ are enough to prepare supported OpenAI / AsyncOpenAI text chat calls. No preconfigured MCP server, account or provider key is needed. The installer adds a local adapter and rewrites supported imports and client constructors. Your app will **require a GateByKey binding** before it can call a real model. The [owner activates it separately](integrations/migrate/ACTIVATE.md). For an existing key transfer, choose the [isolated migration](integrations/migrate/README.md) on an unmodified copy instead.
+
 ## See the node enforce a limit
 
 ![An unapproved model is denied. One approved request succeeds. The next hits the quota. Only one simulated provider call occurs.](examples/agent-policy/demo.gif)

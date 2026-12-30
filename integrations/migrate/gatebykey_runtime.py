@@ -7,7 +7,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
 
-path = Path(__file__).resolve().parents[1] / "mcp" / "server.py"
+path = (
+    Path(__file__).with_name("_bridge.py")
+    if Path(__file__).name == "__init__.py"
+    else Path(__file__).resolve().parents[1] / "mcp" / "server.py"
+)
 spec = importlib.util.spec_from_file_location("_gatebykey_bridge", path)
 bridge = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bridge)
@@ -18,8 +22,13 @@ def context(home, sdk_root):
     return sdk, bridge.Bridge(home, sdk).settings()
 
 
-def request(ctx, *, model, messages, max_tokens):
+_DEFAULT = object()
+
+
+def request(ctx, *, model, messages, max_tokens=_DEFAULT):
     sdk, (config, signer, token, policy) = ctx
+    if max_tokens is _DEFAULT:
+        max_tokens = policy["max_tokens"]
     if not (
         model == policy["model"]
         and type(max_tokens) is int
@@ -66,7 +75,12 @@ def request(ctx, *, model, messages, max_tokens):
 
 
 def send(**kwargs):
-    return request(context(Path(os.environ["GBK_APP_HOME"]), Path(os.environ["GBK_SDK_DIR"])), **kwargs)
+    home, sdk = os.environ.get("GBK_APP_HOME"), os.environ.get("GBK_SDK_DIR")
+    if not home or not sdk:
+        raise RuntimeError("GateByKey needs an owner binding. Set GBK_APP_HOME and GBK_SDK_DIR.")
+    if not Path(home).is_absolute() or not Path(sdk).is_absolute():
+        raise RuntimeError("GateByKey requires absolute owner paths.")
+    return request(context(Path(home), Path(sdk)), **kwargs)
 
 
 class OpenAI:

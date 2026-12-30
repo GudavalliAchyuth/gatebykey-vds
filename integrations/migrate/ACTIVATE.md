@@ -1,0 +1,11 @@
+# Activate the prepared Python chat integration
+
+The code now routes supported chat calls through the GateByKey application SDK. The offline installer leaves provider credentials, environment files, deployment settings and the running service alone. A missing binding stops the call. There is no direct provider fallback.
+
+1. Review the changed sources and this package. The application must be able to import `gatebykey_runtime` from its source root. Include it in your deployment. Check any configuration classes that used to require the provider key, other consumers, history and backups.
+2. As the owner, follow [application setup](https://github.com/anshin000/gatebykey-vds/blob/main/integrations/mcp/README.md#set-up-the-application-host) for a paired VDS, verified dashboard SDK, signing key, chat grant and private binding. Use a provider test credential at the VDS console. Keep both the SDK and the private directory outside the project and inaccessible to the agent. The application needs the SDK dependencies, not an MCP server. If those resources already exist, reuse their verified paths.
+3. Set **GBK_APP_HOME** (absolute private directory with `client.json`, `app.key`, `binding.json`) and **GBK_SDK_DIR** (absolute SDK root containing `gate_connector/selfhost.py`) in your service configuration. The public VDS checkout is not the SDK. Check that the selected model, token cap, origin and project match the application. When a call omits `max_tokens`, the binding's configured limit applies.
+4. Run the bridge's local `--check` as the application account. Test startup without the old provider environment variable on staging. An actual model request can incur a charge. Review the result and journal before deploying. Remove the old provider field from the application environment only after checking other consumers. Rotate any previously exposed credential with the provider.
+5. Roll back by restoring your own pre-integration source and configuration together. The offline command never revokes grants, restarts services or changes a VDS.
+
+For a separate sealed transfer of an existing credential, use the [owner-controlled migration](https://github.com/anshin000/gatebykey-vds/tree/main/integrations/migrate) on an **unmodified** stopped copy, instead of running the code-only installer first.

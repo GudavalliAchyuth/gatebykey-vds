@@ -1,5 +1,7 @@
 # Move a Python chat component to GateByKey
 
+For code integration from a clean checkout without credentials or a preconfigured MCP server, start with [CLAUDE.md](../../CLAUDE.md). The procedure below is the alternative for an owner-approved key transfer on an original, unmodified staging copy.
+
 > **Preview for a stopped staging copy.** After one-time setup, ask Claude Code, Codex or OpenClaw to **“Move this project's API key storage to GateByKey.”** The same tool works with **«Переведи хранение ключей через GateByKey»**. You may still see a client permission prompt.
 
 The agent calls `gatebykey_migrate({})`. An owner process applies a pre-approved change to one deployment. It discovers supported calls, seals the credential to your own VDS, verifies a signed import receipt and makes one short, potentially billable test call through GateByKey. It then rewrites the selected modules and removes the local credential last. A typical result is `{"state":"migrated","files":2,"calls":3,"source_retained":false}`. The counts refer to files and call sites, not live requests.
@@ -18,7 +20,7 @@ Migration and [agent chat](../mcp/README.md) are separate tools. The migration s
 
 - One pre-paired self-hosted node, one **new** chat grant, one operator-approved HTTPS origin and one key per run. Use a provider test account first. Managed nodes and payment operations are excluded.
 - Python 3.12, UTF-8 modules with a single named `from openai import OpenAI` or `AsyncOpenAI` client per module. Key references can use `settings`, `config`, `os.environ` or `os.getenv`. A configured base URL is replaced by the VDS policy. Check the original provider and model yourself.
-- `client.chat.completions.create(model=..., messages=..., max_tokens=...)` with text messages. The adapter returns `choices[0].message.content` and available usage fields. Dynamic model and token values are checked at runtime. There is no direct-provider fallback.
+- `client.chat.completions.create(model=..., messages=..., max_tokens=...)` with text messages. Omitted `max_tokens` uses the binding's cap. The adapter returns `choices[0].message.content` and available usage fields. Dynamic model and token values are checked at runtime. There is no direct-provider fallback.
 - No generic SDK compatibility. Streaming, tools, images, arbitrary keyword arguments, raw HTTP, custom response types and other providers' SDKs need separate work. Discovery is static. It cannot prove there are no other consumers, indirect imports, cached secrets, required settings or copies in history. Make sure the app can start without the old field.
 
 ## 1. Prepare the owner and node once

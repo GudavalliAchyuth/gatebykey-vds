@@ -76,3 +76,7 @@
 !/integrations/migrate/test_migration.py
 !/integrations/migrate/gatebykey-migrate/
 !/integrations/migrate/gatebykey-migrate/SKILL.md
+!/CLAUDE.md
+!/integrate.py
+!/integrations/migrate/test_integrate.py
+!/integrations/migrate/ACTIVATE.md

@@ -131,6 +131,7 @@ def adapt(raw, key_name, policy=None):
             isinstance(guard, ast.Compare)
             and len(guard.ops) == 1
             and isinstance(guard.ops[0], ast.In)
+            and "api_key" in options
             and ast.dump(guard.left) == ast.dump(options["api_key"])
             and isinstance(guard.comparators[0], (ast.Tuple, ast.List))
             and all(isinstance(item, ast.Constant) for item in guard.comparators[0].elts)
@@ -159,14 +160,14 @@ def adapt(raw, key_name, policy=None):
     for call in calls:
         check(
             not call.args
-            and len(call.keywords) == 3
-            and {k.arg for k in call.keywords} == {"model", "messages", "max_tokens"}
+            and len(call.keywords) in (2, 3)
+            and {k.arg for k in call.keywords} in ({"model", "messages"}, {"model", "messages", "max_tokens"})
         )
         values = {k.arg: k.value for k in call.keywords}
         if policy:
             if isinstance(values["model"], ast.Constant):
                 check(values["model"].value == policy["model"])
-            if isinstance(values["max_tokens"], ast.Constant):
+            if isinstance(values.get("max_tokens"), ast.Constant):
                 cap = values["max_tokens"].value
                 check(type(cap) is int and 0 < cap <= policy["max_tokens"])
     data = raw
