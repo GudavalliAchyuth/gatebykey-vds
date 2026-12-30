@@ -1,6 +1,6 @@
 # GateByKey prompts
 
-[English](#en) · [Русский](#ru) · [Setup guide](FREE.md)
+[English](#en) · [Русский](#ru) · [Español](#es) · [Setup guide](FREE.md)
 
 ## EN
 
@@ -144,4 +144,78 @@ https://github.com/anshin000/gatebykey-vds
 Сообщи статус без чтения секретов. Не регистрируй проект заново,
 не переустанавливай коннектор, не меняй код, не отзывай доступ
 и не вызывай модель.
+```
+
+## ES
+
+Abre el directorio de la aplicación de Python en Claude Code o Codex. Copia un solo bloque en el chat. Donde aparezca `my-vds`, sustitúyelo por tu alias SSH verificado. Nunca pegues una clave de API en el mensaje.
+
+Antes de instalar, revisa los requisitos y detén la aplicación en tu copia de desarrollo. GateByKey Free admite chat de texto en Python con un único modelo fijo de OpenAI. El registro es automático. Tú pagas el VDS y el uso del modelo.
+
+### Clave en tu VDS
+
+El propietario debe guardar primero la clave de API de OpenAI en el archivo privado `~/.gatebykey/import/openai.key` del VDS. No se llama al modelo.
+
+```text
+Conecta este proyecto de Python a GateByKey Free.
+https://github.com/anshin000/gatebykey-vds
+Sigue CLAUDE.md y FREE.md. Usa mi alias SSH verificado my-vds.
+La clave de OpenAI está en el VDS. Registra la aplicación, instala el
+conector, actualiza el código y comprueba la conexión. No llames al modelo.
+Nunca abras ni muestres secretos.
+```
+
+### Trasladar una clave desde .env
+
+Una única llamada a OpenAI puede generar un cargo. Usa un archivo `.env` privado y fuera del control de versiones. La CLI transfiere la clave directamente por SSH. Las copias de seguridad y las demás copias existentes no cambian.
+
+```text
+Conecta este proyecto de Python a GateByKey Free.
+https://github.com/anshin000/gatebykey-vds
+Sigue CLAUDE.md y FREE.md. Usa mi alias SSH verificado my-vds.
+Autorizo a free.py a trasladar OPENAI_API_KEY desde .env directamente a
+mi VDS por SSH y a realizar una única llamada breve de pago a OpenAI.
+Elimina la entrada solo si la llamada tiene éxito. Nunca abras .env por
+tu cuenta ni muestres secretos. Ejecuta free.py check e informa del
+resultado. No vuelvas a intentar la llamada al modelo.
+```
+
+### Aplicación y conector en el mismo VDS
+
+Usa esta opción solo si aceptas que el usuario de la aplicación pueda leer los archivos del conector. Las cuentas de sistema separadas ofrecen mayor aislamiento.
+
+```text
+Conecta este proyecto de Python a GateByKey Free en este VDS.
+https://github.com/anshin000/gatebykey-vds
+Sigue CLAUDE.md y FREE.md. Instala el conector con el usuario actual
+mediante --here. La clave de OpenAI ya está en el archivo de importación
+del VDS. Registra la aplicación, actualiza el código y comprueba la
+conexión sin usar SSH ni llamar al modelo. Nunca abras ni muestres secretos.
+```
+
+### Comprobar la compatibilidad sin conexión
+
+Se necesitan Git y Python 3.12+. Solo la descarga del repositorio necesita acceso a la red. El plan comprueba la compatibilidad del código sin conectarse a un VDS ni a un proveedor.
+
+```text
+Comprueba si este proyecto de Python es compatible con GateByKey.
+https://github.com/anshin000/gatebykey-vds
+Sigue CLAUDE.md. Clona el repositorio fuera del proyecto y ejecuta solo
+el plan sin conexión con integrate.py --project . Informa sobre la
+compatibilidad y el número de llamadas. No apliques cambios, no registres
+la aplicación, no accedas a secretos, no uses SSH ni llames al modelo.
+```
+
+### Comprobar una conexión existente
+
+Usa el directorio y la cuenta del sistema operativo originales de la aplicación. La comprobación verifica la respuesta firmada del nodo y la conexión con el servidor intermediario. No valida la clave del proveedor.
+
+```text
+Comprueba la conexión existente de este proyecto a GateByKey Free.
+https://github.com/anshin000/gatebykey-vds
+Sigue CLAUDE.md y FREE.md. Clona el repositorio fuera del proyecto.
+Desde el directorio de la aplicación, ejecuta únicamente free.py check
+con el entorno de Python de la aplicación. Informa del estado sin abrir
+secretos. No registres ni reinstales nada, no modifiques el proyecto,
+no revoques el acceso ni llames al modelo.
 ```
