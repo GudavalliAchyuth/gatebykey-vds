@@ -27,6 +27,8 @@
 
 ## Connect your agent
 
+**Moving an existing app?** [Stage a Python chat migration with one prompt](integrations/migrate/README.md) from Claude Code, Codex or OpenClaw. The owner selects the deployment and authorizes one test call. The agent can start that migration and check the outcome without reading your key or editing your project.
+
 The [application-side MCP bridge](integrations/mcp/README.md) exposes one tool, <code>gatebykey_chat(prompt)</code>. Choose a model and output limit locally. Your VDS checks the signed request against its own policy before using the provider key. The bridge uses the application SDK from the dashboard. It runs on your application host and opens no network listener.
 
 [Claude Code](integrations/mcp/README.md#claude-code) · [Codex](integrations/mcp/README.md#codex) · [OpenClaw](integrations/mcp/README.md#openclaw) · [MCP checks](https://github.com/anshin000/gatebykey-vds/actions/workflows/mcp.yml)

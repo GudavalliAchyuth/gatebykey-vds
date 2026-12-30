@@ -11,10 +11,6 @@ import sys
 from urllib.error import HTTPError
 from uuid import UUID, uuid4
 
-from mcp import types
-from mcp.server import Server
-from mcp.server.stdio import stdio_server
-
 BASE = "https://gatebykey.com"
 TOOL = "gatebykey_chat"
 ROUTE = ("project", "account", "tenant", "node")
@@ -156,6 +152,10 @@ class Bridge:
 
 
 async def serve(bridge):
+    from mcp import types
+    from mcp.server import Server
+    from mcp.server.stdio import stdio_server
+
     server = Server("gatebykey")
 
     @server.list_tools()

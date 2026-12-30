@@ -1,5 +1,7 @@
 # GateByKey chat for Claude Code, Codex and OpenClaw
 
+To move an existing Python application to GateByKey, use the separate [migration tool](../migrate/README.md). It works from an isolated agent account without the application credentials.
+
 Give an agent one tool, `gatebykey_chat(prompt)`. The agent can ask a configured chat model a question. Your VDS checks the signed request, applies its local limits and uses its provider key. The agent cannot select another endpoint, pass headers, raise the output limit or request a payment through this tool.
 
 [Claude Code](#claude-code) · [Codex](#codex) · [OpenClaw](#openclaw) · [Offline demo without an account](../../examples/agent-policy/README.md)

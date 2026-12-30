@@ -65,3 +65,14 @@
 !/integrations/mcp/README.md
 !/integrations/mcp/test_server.py
 !/integrations/mcp/requirements.txt
+!/integrations/migrate/
+!/integrations/migrate/README.md
+!/integrations/migrate/agent.py
+!/integrations/migrate/channel.py
+!/integrations/migrate/gatebykey_runtime.py
+!/integrations/migrate/receive.py
+!/integrations/migrate/rewrite.py
+!/integrations/migrate/worker.py
+!/integrations/migrate/test_migration.py
+!/integrations/migrate/gatebykey-migrate/
+!/integrations/migrate/gatebykey-migrate/SKILL.md

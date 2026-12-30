@@ -19,5 +19,6 @@ jobs:
         run: |
           . "$RUNNER_TEMP/gbk-mcp/bin/activate"
           python -B -m unittest discover -s integrations/mcp -v
+          python -B -m unittest discover -s integrations/migrate -v
           python -IB examples/agent-policy/policy_demo.py
           python -IB examples/agent-policy/policy_demo.py --client langchain
