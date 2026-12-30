@@ -104,6 +104,8 @@ Ask the client to call the GateByKey chat tool once with “Reply with OK.” A 
 | `quota_exhausted` | The node's grant allowance is exhausted. Review the budget with the operator. |
 | `unknown`, `unavailable`, timeout or disconnect | Stop. Check the request ID, provider activity and VDS journal before deciding whether to submit another request. |
 
+The bridge rejects prompts containing the configured project token or common key and bearer-token formats. This check is a guard against accidental pastes. It cannot detect every secret, encoded credential or personal detail. Review text before sending it. The selected model provider receives the prompt.
+
 ## Verification
 
 Run the offline contract tests in the bridge environment with `python -B -m unittest discover -s integrations/mcp -v` from the repository root. CI uses a stub SDK for these tests and the public connector fixture for the [offline demo](../../examples/agent-policy/README.md).

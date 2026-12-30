@@ -141,8 +141,8 @@ def ready(state, ctx, install=None):
 def remove(root, index, state, home, ctx):
     if ctx is not None:
         need(control(ctx, "revoke") == "revoked", "check_remote_revocation")
-    if state.get("node"):
-        need(agent(state, "remove") == {"removed": True}, "check_local_revocation")
+    action = "remove" if state.get("node") else "discard"
+    need(agent(state, action) == {"removed": True}, "check_local_revocation")
     marker = root / app.PACKAGE / "connection.id"
     if marker.is_file() and read(marker) == home.name.encode():
         marker.unlink()
@@ -200,6 +200,7 @@ def register(args, root, index, home, state):
     key = sdk.SigningKey.generate()
     write(home / "app.key", key.encode(), new=True)
     state.update(vds=args.vds or "local", signer=key.verify_key.encode().hex())
+    emit(index, state, mode=0o600, new=True)
     proof = agent(state, "prepare", transfer=args.from_dotenv)
     node = proof["data"]["node"]
     info = sdk.verify(node, "own-node-v1", proof)
@@ -213,7 +214,7 @@ def register(args, root, index, home, state):
         "wrong_node",
     )
     state.update(node=node)
-    emit(index, state, mode=0o600, new=True)
+    emit(index, state, mode=0o600)
     packet = sdk.sign(key, "own-enroll-v1", dict(action="register", proof=proof))
     result = sdk.call(connect.BASE, "free", packet)
     config = result["config"]
@@ -321,7 +322,7 @@ def run(args):
         ctx = existing(home) if (home / "binding.json").exists() else None
         if args.action == "revoke":
             remove(root, index, state, home, ctx)
-            return dict(state="revoked", source_restored=False)
+            return dict(state="revoked", source_restored=False, owner_files_removed=False)
         need(
             ctx and read(marker) == name.encode(), "interrupted_setup_review_or_revoke"
         )

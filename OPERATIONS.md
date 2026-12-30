@@ -71,6 +71,10 @@ Use a nonempty file readable by the service account, up to 1 MiB. Only a digest 
 
 For optional automated import, provision a separate independent verifier. Install its 64-character hex Ed25519 public key as root-owned `/etc/gatebykey/reconciliation.pub` (0644). Pin it separately after restore. The verifier must check the actual provider record and sign an offline payment reconciliation using the `reconciliation` scope. See [ledger.automatic](gate_connector/ledger.py) for exact fields and [tests](tests/test_lifecycle.py) for examples. The operator can use `node_admin apply-receipt FILE` or atomically place a service-readable file (up to 8192 bytes) in `/var/lib/gatebykey/runtime/receipts/` with the extension `.json`. A successful import consumes the file. Inspect `.rejected` locally. No inbound port is required. Without that pin, automatic import is disabled. Neither the application key nor the node key is accepted for reconciliation. This node ships no receipt producer or automatic provider lookup.
 
+Automatic import takes ownership of each submitted JSON file by renaming it in the inbox. Write to a temporary file outside the inbox on the same filesystem and rename only after closing it. Use regular files with one link. Do not rely on the submitted filename after import. A failed storage operation can leave a renamed file for a later poll.
+
+Before an update, pause submissions and drain replies as well as running jobs. This version ties cached replies to the exact grant and encrypted credential file. It cannot replay cached answers from earlier builds. The original reservations remain in force. A missing reply requires reconciliation, never an automatic retry with a new order ID.
+
 ## Backup and update
 
 Pause new submissions and drain the queue first. Do not edit grants concurrently. Reconcile outstanding receipts. Generate an age identity offline and keep it separate from the VDS and encrypted archives. Install **only its public recipient** in `/root/recovery.pub`. Store the backup and its authenticated SHA-256 record independently off the node. Test decryption and restore before relying on the backup.
@@ -112,7 +116,7 @@ If interrupted after staging, run `maintenance resume-restore` to complete the a
 maintenance approve-restore --verified-node EXPECTED_NODE_PUBLIC_KEY --grants-sha256 CURRENT_GRANT_DIGEST --reconciled
 ```
 
-This command checks identity, compares grants with the independent current digest and records operator acknowledgement by clearing the recovery hold. It cannot verify external provider history. Remove temporary decryption material, pin the release key independently, then repeat network configuration, trial, confirmation and [reboot checks](INSTALL.md#7-check-the-first-reboot). Verify previous order IDs remain reserved using synthetic data on an isolated rehearsal.
+Approval requires a stopped service and a recovery hold. It checks the node identity and the independent current grant digest. It refuses to release the hold if the restored journal has unresolved payment attempts or unknown legacy entries without an operation type. Resolve them using `node_admin reconcile` with independent evidence. Known chat attempts retain their quota reservations without blocking recovery. The journal cannot reveal payments made after the backup. Compare the entire gap with external records before acknowledging reconciliation. Remove temporary decryption material, pin the release key independently, then repeat network configuration, trial, confirmation and [reboot checks](INSTALL.md#7-check-the-first-reboot). Verify previous order IDs remain reserved using synthetic data on an isolated rehearsal.
 
 ## Before using live credentials
 

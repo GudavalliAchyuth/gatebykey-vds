@@ -1,10 +1,12 @@
 """One private self-hosted node per binding. Run over authenticated SSH or on the owner VDS."""
 
+import fcntl
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 import sys
 import time
 from uuid import UUID
@@ -76,6 +78,16 @@ def run(data):
     require(UUID(ident).hex == ident and re.fullmatch("[a-f0-9]{64}", signer))
     base = directory(Path.home() / ".gatebykey")
     parent = directory(base / "nodes")
+    # Serialize prepare and cleanup if an SSH connection is lost before its reply.
+    fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        return manage(data, ident, signer, parent)
+    finally:
+        os.close(fd)
+
+
+def manage(data, ident, signer, parent):
     root = parent / ident
     unit = "gatebykey-" + ident + ".service"
     unitdir = Path.home() / ".config/systemd/user"
@@ -95,23 +107,27 @@ def run(data):
         service("is-active", "default.target")
         if not data["transfer"]:
             validate(secret_file())
-        root.mkdir(mode=0o700)
-        key = node.SigningKey.generate()
-        node.write(root / "node.key", key.encode())
-        node.write(root / "signer", signer.encode())
-        directory(root / "runtime")
-        node.initialize(root / "runtime/journal.db")
-        return sign(
-            key,
-            "own-node-v1",
-            dict(
-                id=ident,
-                signer=signer,
-                node=public(key),
-                expires=int(time.time()) + 120,
-            ),
-        )
-    if action == "remove" and not root.exists() and not unitpath.exists():
+        with tempfile.TemporaryDirectory(dir=parent) as tmp:
+            stage = Path(tmp) / ident
+            stage.mkdir(mode=0o700)
+            key = node.SigningKey.generate()
+            node.write(stage / "node.key", key.encode())
+            node.write(stage / "signer", signer.encode())
+            directory(stage / "runtime")
+            node.initialize(stage / "runtime/journal.db")
+            proof = sign(
+                key,
+                "own-node-v1",
+                dict(
+                    id=ident,
+                    signer=signer,
+                    node=public(key),
+                    expires=int(time.time()) + 120,
+                ),
+            )
+            stage.rename(root)
+            return proof
+    if action in ("remove", "discard") and not root.exists() and not unitpath.exists():
         return {"removed": True}
     require(
         root.is_dir()
@@ -119,8 +135,15 @@ def run(data):
         and (root / "signer").read_text() == signer
     )
     key = node.private(root / "node.key")
-    require(public(key) == data["node"])
-    if action == "remove":
+    if action == "discard":
+        # A lost prepare reply permits cleanup only of a bare node with the same signer pin.
+        require(not unitpath.exists() and not unitpath.is_symlink())
+        require({p.name for p in root.iterdir()} == {"signer", "node.key", "runtime"})
+        require(directory(root / "runtime") == root / "runtime")
+        require({p.name for p in (root / "runtime").iterdir()} == {"journal.db"})
+    else:
+        require(public(key) == data["node"])
+    if action in ("remove", "discard"):
         if unitpath.exists():
             require(
                 unitpath.resolve() == unitpath and str(root) in unitpath.read_text()

@@ -73,6 +73,10 @@ class NodeTests(unittest.TestCase):
             self.assertNotIn(synthetic, json.dumps(signed))
             return {}
         self.assertFalse(node.tick(self.home, empty_queue))
+        with patch.object(node, "hidden", return_value=uuid4().hex), self.assertRaises(ValueError):
+            self.invoke("trust", account, signer, str(example), "--allow-origin", "https://api.openai.com")
+        self.assertEqual(open_credentials(self.key, box.read_bytes())["credentials"]["api_key"], synthetic)
+        self.invoke("revoke", account)
         self.invoke("revoke", account)
         with self.assertRaises(ValueError):
             self.invoke("check")

@@ -15,7 +15,7 @@ def dns_origin(value):
     require(1 < len(labels) and len(parsed.hostname) <= 253)
     require(all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label) for label in labels))
     require(re.fullmatch("[a-z]{2,63}", labels[-1]))
-    require(labels[-1] not in ("local", "localhost", "internal", "invalid", "test", "example"))
+    require(labels[-1] not in ("local", "localhost", "internal", "invalid", "test", "example", "onion", "arpa"))
 
 
 def check_profile(profile):

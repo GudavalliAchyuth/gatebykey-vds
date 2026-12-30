@@ -1,4 +1,5 @@
 import getpass
+import hashlib
 import socket
 import ssl
 from urllib.error import URLError, HTTPError
@@ -14,11 +15,11 @@ from pathlib import Path
 from uuid import UUID
 from urllib.request import build_opener, HTTPRedirectHandler, ProxyHandler, Request
 
-from nacl.signing import SigningKey, VerifyKey
+from nacl.signing import SigningKey
 
-from .executor import initialize
+from .executor import initialize as initialize
 from .policy import decode, require
-from .secure import encode, seal, sign, verify, execute_signed, digest
+from .secure import encode, seal, sign, execute_signed, digest
 from .local_policy import check_profile
 
 
@@ -98,26 +99,47 @@ def base_config(home):
     return config
 
 
+def current_grant(config, account):
+    # A long poll may span revocation. Check disk before even looking up a reply.
+    try:
+        profile = config["accounts"][account]
+        require(str(UUID(account)) == account)
+        root = Path(config["secret_dir"])
+        policy, box = root / (account + ".policy.json"), root / (account + ".box")
+        require(not policy.is_symlink() and not box.is_symlink() and box.is_file() and policy.is_file())
+        require(encode(decode(policy.read_text(encoding="utf-8"))) == encode(profile))
+        return hashlib.sha256(box.read_bytes()).hexdigest()
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+        return None
+
+
 def deliver(packet, config, key):
     """Replay the same signed reply after a lost ACK. Never replay a provider call."""
     require(type(packet) is dict and type(packet.get("job")) is dict)
-    if packet["job"]["account"] not in config["accounts"]:
-        # A revoked grant must never read cached replies.
-        return execute_signed(packet, config, key)
+    account = packet["job"]["account"]
+    grant = current_grant(config, account)
+    if not grant:
+        return execute_signed(packet, dict(config, accounts={}), key)
     from .secure import open_credentials
     with closing(sqlite3.connect(Path(config["state"]).resolve().as_uri() + "?mode=rw", uri=True)) as db:
-        fingerprint = digest(packet)
+        fingerprint = digest(dict(packet=packet, profile=config["accounts"][account], box=grant))
         with db:
             db.execute("CREATE TABLE IF NOT EXISTS replies (fingerprint TEXT PRIMARY KEY, expires INTEGER, sealed BLOB)")
             db.execute("DELETE FROM replies WHERE expires<=?", (int(time.time()),))
             found = db.execute("SELECT sealed FROM replies WHERE fingerprint=?", (fingerprint,)).fetchone()
         if found:
             return open_credentials(key, found[0])
-        reply = execute_signed(packet, config, key)
+        reply = execute_signed(packet, config, key, defer_completion=True)
         if reply["data"]["result"]["status"] == "completed":
+            # A crash during sealing or caching leaves an unknown, never a false completion.
+            sealed = seal(config["node"], reply)
             with db:
-                db.execute("INSERT OR IGNORE INTO replies VALUES (?,?,?)",
-                           (fingerprint, packet["job"]["expires_at"], seal(config["node"], reply)))
+                changed = db.execute("UPDATE attempts SET status='completed' "
+                                     "WHERE id=? AND account=? AND status='unknown'",
+                                     (packet["job"]["id"], account))
+                require(changed.rowcount == 1)
+                db.execute("INSERT INTO replies VALUES (?,?,?)",
+                           (fingerprint, packet["job"]["expires_at"], sealed))
         return reply
 
 

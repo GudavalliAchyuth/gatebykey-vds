@@ -29,6 +29,10 @@ If you must restore management access, use the independent console and establish
 
 A catalog is data. The [local policy](gate_connector/provider_catalog.py) independently verifies built-in routes. A signed community record can describe a new compatible chat service. It cannot replace a built-in service, supply headers, request another account, select a signing algorithm or load a plugin. Verify the catalog key, digest and actual provider origin independently. An operator who approves the wrong service can still grant it their own data.
 
+The connector checks the current local policy and the presence of the credential file again after polling. A revoked grant cannot fetch a cached reply. A request already handed to a provider can still complete. Stop submissions and drain the connector before changing local permissions. Keep the provider-side revocation procedure available.
+
+The connector checks the connected TLS peer address before sending HTTP data. It refuses private, local, multicast and IPv4-mapped addresses. DNS and TLS connection establishment occur first. Maintain the dedicated VDS firewall and review every provider host independently. A public address alone does not establish a provider's trustworthiness.
+
 New grants bind the account credential to the chosen provider, protocol, destination, checkout host and application signer. Legacy unbound grants still depend on the integrity of their local policy. Re-enroll with a fresh account and rotate credentials to gain this binding. An attacker controlling the node or an application that puts secrets into a prompt is outside this guarantee.
 
 BetaTransfer's existing legacy protocol uses MD5 and a URL token. Do not copy that mechanism into new integrations. For deployments that prohibit either, keep the BetaTransfer grant disabled. Neither catalog membership nor a checkout link confirms a payment. See [provider setup and restrictions](docs/providers.md).

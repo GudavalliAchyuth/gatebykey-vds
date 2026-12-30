@@ -32,6 +32,12 @@ python -IB "$gbk/connect.py" finish --wait 45
 
 The private SDK, app signer and scoped grant live under `~/.gatebykey/apps/`. Only the binding ID is added to the app alongside the adapter. Do not set GBK_APP_HOME, GBK_SDK_DIR or GBK_TRANSPORT for automatic activation. Keep the same home, user and dependency environment at runtime. A deployment to a different machine needs separate authorization. The old provider credential is never read or removed. Review other consumers and rotate or retire it separately. The tool does not restart services, deploy or commit files.
 
+### Interrupted setup
+
+Keep the same local home until cancellation is confirmed. If the probe fails or the cancellation reply is lost, inspect the dashboard and request journal before retrying. Run `python3 -IB connect.py cancel` from the project directory. A pending cleanup blocks another probe. If the code expired, verify that the grant is revoked in the dashboard and reconcile any probe charges first. Only then use `python3 -IB connect.py cancel --confirmed-revoked` to remove local pending files. This command cannot revoke anything remotely.
+
+Finish or cancel outstanding setup requests before updating the connector. A new request retains its original signed intent locally and checks the signer, code and 15-minute window before binding. Project selection still happens during dashboard approval. Verify the project and app limits there.
+
 ## Project owner and operator only
 
 Do this outside the agent session. Use a dedicated OpenAI key with project and spending limits. Both new operator profiles call OpenAI directly from the selected VDS. Studio here means a team-operated node. Obtain the operator SDK from the authenticated dashboard, check its published checksum, unpack it in a trusted directory and use a separate Python environment with the bundled dependencies.

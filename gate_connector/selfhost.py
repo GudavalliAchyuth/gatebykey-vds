@@ -1,5 +1,6 @@
 """GateByKey customer VDS. No application signing or submission commands."""
 import argparse
+import tempfile
 import os
 import json
 import random
@@ -9,7 +10,7 @@ import sys
 import time
 from contextlib import closing
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from nacl.signing import VerifyKey
 
@@ -21,7 +22,7 @@ from .policy import decode, require
 from .secure import encode, open_credentials, seal, sign
 
 
-def check(home, public, *, archive=False):
+def check(home, public, *, archive=False, reconciled=False):
     """Local readiness only. Never open a provider credential or contact a peer."""
     runtime = home / "runtime"
     journal = runtime / "journal.db"
@@ -47,6 +48,8 @@ def check(home, public, *, archive=False):
     with closing(sqlite3.connect(journal.as_uri() + "?mode=ro", uri=True)) as db:
         require(db.execute("PRAGMA quick_check").fetchall() == [("ok",)])
         ledger.compatible(db)
+        if reconciled:
+            ledger.require_reconciled(db)
     print("Local configuration and journal present. No network calls made.")
 
 
@@ -94,13 +97,29 @@ def trust(home, key, args):
     require(type(secrets) is dict and set(secrets) == expected)
     data = seal(public, dict(project=config["project"], account=account, credentials=secrets,
                              binding=binding(profile)))
-    node.write(box, data)
-    node.write(policy, encode(profile))
+    # Publish only complete files, never overwrite a concurrent grant. Policy is last.
+    with tempfile.TemporaryDirectory(dir=home) as tmp:
+        staged = Path(tmp)
+        node.write(staged / "box", data)
+        node.write(staged / "policy", encode(profile))
+        os.link(staged / "box", box)
+        try:
+            os.link(staged / "policy", policy)
+        except BaseException:
+            if box.exists() and not box.is_symlink() and box.samefile(staged / "box"):
+                box.unlink()
+            raise
 
 
 def import_receipt(home, path):
-    require(path.is_file() and not path.is_symlink() and path.stat().st_size <= 8192)
-    receipt = decode(path.read_text(encoding="utf-8"))
+    require(stat.S_ISREG(path.lstat().st_mode))
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(fd)
+        require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_size <= 8192)
+        raw = stream.read(8193)
+        require(len(raw) <= 8192)
+    receipt = decode(raw.decode("utf-8"))
     cfg = node.base_config(home)
     account = str(UUID(receipt["data"]["account"]))
     # Reconciliation is opt-in. A payment application key alone never suffices.
@@ -116,11 +135,15 @@ def import_receipt(home, path):
 
 def process_inbox(home):
     inbox = home / "runtime" / "receipts"
+    require(not inbox.parent.is_symlink())
     inbox.mkdir(exist_ok=True, mode=0o700)
+    require(stat.S_ISDIR(inbox.lstat().st_mode))
     for index, path in enumerate(inbox.glob("*.json")):
         if index >= 20:
             break
         try:
+            # Claim one file before opening it. A crash leaves a retryable .json file.
+            path = path.rename(inbox / ("receipt-" + uuid4().hex + ".json"))
             import_receipt(home, path)
         except (sqlite3.Error, OSError):
             event("reconciliation_storage_error")
@@ -174,7 +197,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--home", type=Path, default=Path("/var/lib/gatebykey"))
     actions = parser.add_subparsers(dest="action", required=True)
-    actions.add_parser("check").add_argument("--archive", action="store_true")
+    checks = actions.add_parser("check")
+    checks.add_argument("--archive", action="store_true")
+    checks.add_argument("--reconciled", action="store_true")
     for action in ("node-key", "show", "run", "once"):
         actions.add_parser(action)
     join = actions.add_parser("join")
@@ -215,7 +240,7 @@ def main():
     key = node.private(home / "node.key")
     public = key.verify_key.encode().hex()
     if args.action == "check":
-        check(home, public, archive=args.archive)
+        check(home, public, archive=args.archive, reconciled=args.reconciled)
     elif args.action == "show":
         print("Public Ed25519:", public)
     elif args.action == "join":

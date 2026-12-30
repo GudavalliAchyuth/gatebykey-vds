@@ -40,6 +40,63 @@ class Lifecycle(unittest.TestCase):
         ledger.automatic(self.db, self.project, self.job["account"], self.public,
                          secure.sign(self.signer, "reconciliation", {**data, **changes}))
 
+    def test_concurrent_attempts_and_independent_orders(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        def reserve(ref):
+            with closing(sqlite3.connect(self.db)) as db:
+                return executor._reserve(db, dict(self.job, id=ref), 10, self.order, {"EUR": 3980})
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            outcomes = list(pool.map(reserve, ["order1"] * 4))
+        self.assertCountEqual(outcomes, [None] + ["duplicate_unknown"] * 3)
+        self.assertIsNone(reserve("order2"))
+        self.receipt(outcome="not-created")
+        self.assertEqual(reserve("order3"), "quota_exhausted")
+
+    def test_restoring_requires_resolved_payments_and_legacy_rows(self):
+        self.reserve()
+        with closing(sqlite3.connect(self.db)) as db:
+            with self.assertRaises(ValueError):
+                ledger.require_reconciled(db)
+            self.receipt()
+            ledger.require_reconciled(db)
+            with db:
+                db.execute("INSERT INTO attempts VALUES ('chat','d','x','unknown')")
+                db.execute("INSERT INTO operations VALUES ('chat',1,'chat',NULL,NULL)")
+            ledger.require_reconciled(db)
+            with db:
+                db.execute("DROP TABLE operations")
+                db.execute("DROP TABLE resolutions")
+            with self.assertRaises(ValueError):
+                ledger.require_reconciled(db)
+
+    def test_matching_order_cannot_reconcile_another_account(self):
+        self.reserve()
+        account = str(uuid4())
+        receipt = secure.sign(self.signer, "reconciliation", dict(
+            self.job, **self.order, account=account, project=self.project,
+            outcome="confirmed", evidence_sha256="ab" * 32))
+        with self.assertRaises(ValueError):
+            ledger.automatic(self.db, self.project, account, self.public, receipt)
+        self.assertEqual(len(ledger.report(self.db)), 1)
+
+    @unittest.skipUnless(hasattr(os, "O_NOFOLLOW"), "POSIX receipt inbox")
+    def test_inbox_rejects_links_and_oversize_without_overwriting(self):
+        inbox = self.home / "runtime/receipts"
+        inbox.mkdir()
+        target = self.home / "untouched"
+        target.write_text("unchanged")
+        (inbox / "a.json").symlink_to(target)
+        (inbox / "b.json").hardlink_to(target)
+        (inbox / "c.json").write_bytes(b"x" * 8193)
+        (inbox / "c.rejected").write_bytes(b"keep")
+        with redirect_stderr(io.StringIO()):
+            selfhost.process_inbox(self.home)
+        self.assertEqual(target.read_text(), "unchanged")
+        self.assertEqual(len(list(inbox.glob("*.rejected"))), 4)
+        self.assertEqual((inbox / "c.rejected").read_bytes(), b"keep")
+
     def test_receipt_requires_same_order_and_never_resets_quota(self):
         self.assertIsNone(self.reserve())
         for fields in ({"amount_minor": 1}, {"account": str(uuid4())}, {"project": str(uuid4())},

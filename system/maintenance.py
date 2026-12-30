@@ -1,6 +1,5 @@
 """Root-only, offline maintenance for dedicated Debian nodes. No downloads."""
 import argparse
-import contextlib
 import fcntl
 import hashlib
 import json
@@ -9,7 +8,6 @@ import pwd
 import re
 import shutil
 import stat
-import sqlite3
 import subprocess
 import sys
 import tarfile
@@ -68,15 +66,29 @@ def trusted(path):
             "Expected a root-owned regular file without group/other write permission")
 
 
-def preflight(app=APP, state=STATE, archive=False):
+def preflight(app=APP, state=STATE, archive=False, reconciled=False):
     run("runuser", "-u", "gatebykey", "--", "/usr/bin/python3", "-EsB", "-m",
-        "gate_connector.selfhost", "--home", state, "check", *(["--archive"] if archive and not any(state.glob("*.policy.json")) else []), cwd=app)
+        "gate_connector.selfhost", "--home", state, "check", *(["--archive"] if archive and not any(state.glob("*.policy.json")) else []),
+        *(["--reconciled"] if reconciled else []), cwd=app)
 
 
 def ready():
+    marker = STATE / "runtime/ready"
+
+    def snapshot():
+        try:
+            info = marker.lstat()
+        except FileNotFoundError:
+            return None
+        if stat.S_ISREG(info.st_mode) and info.st_size == 2:
+            return info.st_ino, info.st_ctime_ns, info.st_mtime_ns
+        return None
+
+    previous = snapshot()
     run("systemctl", "start", SERVICE)
     for _ in range(40):
-        if active(SERVICE) and (STATE / "runtime/ready").is_file():
+        current = snapshot()
+        if current and current != previous and active(SERVICE):
             return
         time.sleep(1)
     raise RuntimeError("No successful relay poll. Check network and journal.")
@@ -296,7 +308,7 @@ def recover_update():
     run("systemctl", "stop", SERVICE)
     block_start()
     verify_image(PENDING, CONF / "pending.sha256")
-    with tempfile.TemporaryDirectory(dir="/opt", prefix=".gbk-return-") as name:
+    with tempfile.TemporaryDirectory(dir=APP.parent, prefix=".gbk-return-") as name:
         work = Path(name)
         shutil.copytree(PENDING / "app", work / "app")
         switch_image(work / "app", PENDING / "units")
@@ -376,6 +388,16 @@ def change(args):
         print("Switched code only. Current journal and grants preserved.")
 
 
+def approve_restore(args):
+    require(not RESTORING.exists(), "Use resume-restore first")
+    require(HOLD.is_file() and not active(SERVICE), "Expected an isolated restore on hold")
+    preflight(reconciled=True)
+    require(json.loads((STATE / "node.json").read_text())["node"] == args.verified_node,
+            "Unexpected node identity")
+    require(grant_digest() == args.grants_sha256, "Grant inventory differs. Reconcile revocations offline.")
+    HOLD.unlink()
+
+
 def main():
     os.umask(0o077)
     require(os.geteuid() == 0, "Root console required")
@@ -439,16 +461,7 @@ def main():
             preflight(archive=True)
             print(grant_digest())
         elif args.action == "approve-restore":
-            require(not RESTORING.exists(), "Use resume-restore first")
-            preflight()
-            require(json.loads((STATE / "node.json").read_text())["node"] == args.verified_node,
-                    "Unexpected node identity")
-            require(grant_digest() == args.grants_sha256, "Grant inventory differs. Reconcile revocations offline.")
-            with contextlib.closing(sqlite3.connect(
-                    (STATE / "runtime/journal.db").as_uri() + "?mode=ro", uri=True)) as db:
-                count = db.execute("SELECT COUNT(*) FROM attempts WHERE status='unknown'").fetchone()[0]
-            print("Historical uncertain attempts (includes reconciled):", count)
-            HOLD.unlink()
+            approve_restore(args)
         else:
             change(args)
 

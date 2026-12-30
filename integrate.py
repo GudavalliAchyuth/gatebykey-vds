@@ -106,7 +106,11 @@ def verify_bundle(root, key_name, ready):
         legacy = name == "__init__.py" and not (package / "connection.id").exists() and hashlib.sha256(data).hexdigest() == (
             "cea6590bc3eb84bdcea6c724eeb2a3404fd9a19f702774da16563834309c5883"
         )
-        need(legacy or data == origin.read_bytes(), "runtime_changed")
+        # Existing app bundles use only settings(), unchanged by the MCP input guard.
+        old_bridge = name == "_bridge.py" and hashlib.sha256(data).hexdigest() == (
+            "7e42cc0b3c2e3aeeea8dacdd8473a6e4d493caeb46fb5d1eb5c56e2b35482b8f"
+        )
+        need(legacy or old_bridge or data == origin.read_bytes(), "runtime_changed")
     saved = json.loads(read(package / "prepared.json"))
     need(
         ready

@@ -1,5 +1,6 @@
 """Synthetic wire captures through enrollment, authorization, quotas and signing."""
 import json
+import os
 import tempfile
 import time
 import unittest
@@ -42,6 +43,7 @@ class CatalogBoundary(unittest.TestCase):
         self.network = self.enterContext(patch("socket.socket.connect", side_effect=AssertionError("offline")))
         self.https = self.enterContext(patch("http.client.HTTPSConnection"))
         self.http = self.https.return_value
+        self.http.sock.getpeername.return_value = ("93.184.216.34", 443)
         self.response = self.http.getresponse.return_value.__enter__.return_value
         self.response.status = 200
         self.log = self.enterContext(redirect_stderr(StringIO()))
@@ -97,6 +99,52 @@ class CatalogBoundary(unittest.TestCase):
         for marker in self.secrets + ["synthetic-question", "synthetic-answer"]:
             self.assertNotIn(marker, json.dumps([packet, result]))
         return secure.verify(public(self.key), "reply", result)["result"]
+
+    def test_legacy_shape_still_gets_binding_on_new_enrollment(self):
+        account = str(uuid4())
+        policy = dict(operation="chat", origin="https://api.openai.com", models=["demo"],
+                      max_tokens=16, max_calls=2)
+        path = self.home / "approval.json"
+        path.write_bytes(secure.encode(policy))
+        args = SimpleNamespace(account=account, signer=public(self.signer), policy=path,
+                               allow_origin=policy["origin"], sealed=None)
+        with patch.object(node, "hidden", return_value=uuid4().hex):
+            selfhost.trust(self.home, self.key, args)
+        opened = secure.open_credentials(self.key, (self.home / (account + ".box")).read_bytes())
+        self.assertIn("binding", opened)
+        installed = self.home / (account + ".policy.json")
+        installed.write_bytes(secure.encode(dict(policy, signer=args.signer, origin="https://api.arliai.com")))
+        self.assertEqual(self.reply(self.chat(account))["status"], "unavailable")
+        self.http.request.assert_not_called()
+
+    def test_beta_checkout_rejects_port_and_special_names(self):
+        account, _, _ = self.enroll("betatransfer")
+        profile = node.base_config(self.home)["accounts"][account]
+        for host in ("pay.example.org:8443", "pay.example", "pay.internal", "pay.onion", "pay.arpa"):
+            with self.subTest(host=host), self.assertRaises(ValueError):
+                selfhost.check_profile(dict(profile, checkout_origin="https://" + host))
+
+    def test_incomplete_grant_never_activates(self):
+        def fail_policy(source, target):
+            if target.name.endswith(".policy.json"):
+                raise OSError("no space")
+            link(source, target)
+
+        link = os.link
+        with patch.object(os, "link", side_effect=fail_policy), self.assertRaises(OSError):
+            self.enroll("openai")
+        self.assertEqual(list(self.home.glob("*.box")), [])
+        self.assertEqual(list(self.home.glob("*.policy.json")), [])
+        self.enroll("openai")
+
+    def test_nonpublic_tls_peers_never_receive_http(self):
+        for peer in ("127.0.0.1", "10.0.0.1", "169.254.169.254", "100.64.0.1", "::1",
+                     "fe80::1", "fd00::1", "::ffff:127.0.0.1", "224.0.0.1"):
+            with self.subTest(peer=peer):
+                account, _, _ = self.enroll("openai")
+                self.http.sock.getpeername.return_value = (peer, 443)
+                self.assertEqual(self.reply(self.chat(account))["status"], "unknown")
+                self.http.request.assert_not_called()
 
     def test_chat_destinations_and_account_isolation(self):
         grants = {name: self.enroll(name) for name in catalog.CHAT_BASES}
@@ -173,6 +221,15 @@ class CatalogBoundary(unittest.TestCase):
             self.enroll("demo", **dict(options, catalog_sha256="0" * 64))
         with self.assertRaises(BadSignatureError):
             self.enroll("demo", **dict(options, catalog_key=public(SigningKey.generate())))
+        # A digest for edited bytes must not compensate for an old or wrong-scope signature.
+        path.write_bytes(raw + b"\n")
+        with self.assertRaises(BadSignatureError):
+            self.enroll("demo", **dict(options, catalog_sha256=sha256(path.read_bytes()).hexdigest()))
+        path.write_bytes(raw)
+        sig.write_bytes(key.sign(raw).signature)
+        with self.assertRaises(BadSignatureError):
+            self.enroll("demo", **options)
+        sig.write_bytes(key.sign(b"GateByKey/providers/v1\0" + raw).signature)
         self.assertFalse(list(self.home.glob("*.box")))
         account, *_ = self.enroll("demo", **options)
         path.unlink()
@@ -214,6 +271,24 @@ class CatalogBoundary(unittest.TestCase):
                    content_type="application/x-www-form-urlencoded", body=urlencode(data))
         return dict(job=job, approval=approval)
 
+    def test_checkout_projection_and_failed_sealing(self):
+        for suffix in ("?extra=value", "#token={}", "#encoded={}"):
+            account, token, _ = self.enroll("stripe")
+            encoded = "".join("%{:02X}".format(ord(c)) for c in token)
+            extra = suffix.format(encoded if "encoded" in suffix else token)
+            url = "https://checkout.stripe.com/c/pay/cs_demo" + extra
+            self.response.read.return_value = secure.encode(dict(status="open", url=url))
+            self.assertEqual(self.reply(self.order(account, "stripe"))["status"], "unknown")
+        account, _, _ = self.enroll("stripe")
+        packet = self.order(account, "stripe")
+        url = "https://checkout.stripe.com/c/pay/cs_demo#fixture%20valid"
+        self.response.read.return_value = secure.encode(dict(status="open", url=url))
+        with patch.object(node, "seal", side_effect=OSError()), self.assertRaises(OSError):
+            self.reply(packet)
+        count = self.http.request.call_count
+        self.assertEqual(self.reply(packet)["status"], "duplicate_unknown")
+        self.assertEqual(self.http.request.call_count, count)
+
     def test_both_checkouts_local_signing_amount_and_budget(self):
         for code in ("stripe", "betatransfer"):
             account, token, secret = self.enroll(code)
@@ -242,3 +317,6 @@ class CatalogBoundary(unittest.TestCase):
                 self.assertEqual(path, "/api/payment?token=" + token)
                 self.assertNotIn("Authorization", headers)
                 self.assertIn("sign", parse_qs(body.decode()))
+                wire = {key: values[0] for key, values in parse_qs(body.decode()).items()}
+                signature = wire.pop("sign")
+                self.assertEqual(signature, executor.betatransfer_sign(wire, list(wire), secret))
