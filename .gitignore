@@ -48,3 +48,13 @@
 !/docs/
 !/docs/banner.jpg
 !/docs/request-path.svg
+
+!/CONTRIBUTING.md
+!/.github/ISSUE_TEMPLATE/
+!/.github/ISSUE_TEMPLATE/bug_report.md
+!/.github/pull_request_template.md
+!/examples/
+!/examples/agent-policy/
+!/examples/agent-policy/README.md
+!/examples/agent-policy/policy_demo.py
+!/examples/agent-policy/demo.gif

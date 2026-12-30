@@ -2,19 +2,27 @@
   <a href="https://gatebykey.com/"><img src="docs/banner.jpg" width="100%" alt="GateByKey VDS connector — Give apps access. Keep the keys."></a>
 </p>
 
+<p align="center"><strong>Let apps call AI models and create checkout links while provider keys stay on your own server.</strong></p>
+
 <p align="center">
-  <a href="https://gatebykey.com/#llm-demo"><strong>Try encrypted chat</strong></a> &nbsp; · &nbsp;
-  <a href="https://gatebykey.com/#demo"><strong>Try a checkout</strong></a> &nbsp; · &nbsp;
+  <a href="examples/agent-policy/README.md"><strong>Run the offline MCP demo →</strong></a> &nbsp; · &nbsp;
+  <a href="https://gatebykey.com/#llm-demo">Try encrypted chat</a> &nbsp; · &nbsp;
+  <a href="https://gatebykey.com/#demo">Try a checkout</a> &nbsp; · &nbsp;
   <a href="INSTALL.md">Install</a> &nbsp; · &nbsp;
-  <a href="OPERATIONS.md">Operations</a> &nbsp; · &nbsp;
-  <a href="SECURITY.md">Security</a>
+  <a href="https://gatebykey.com/">GateByKey.com</a>
 </p>
 
-**GateByKey VDS** lets your app call an AI model or create a checkout link without storing the provider's API key in your app or the hosted gateway. The connector runs on your own Debian 13 server and needs **no inbound port**.
+[![Check node](https://github.com/anshin000/gatebykey-vds/actions/workflows/debian.yml/badge.svg?branch=main)](https://github.com/anshin000/gatebykey-vds/actions/workflows/debian.yml)   ·   [Apache 2.0](LICENSE)   ·   [0.2.0-rc.5](VERSION)   ·   [Security](SECURITY.md)   ·   [Contribute](CONTRIBUTING.md)
 
-You decide which models, payment amounts and destinations your app can use. The connector checks each signed request against those rules before it uses a provider credential.
+**GateByKey VDS** runs on your dedicated Debian 13 server. It polls for signed requests over outbound HTTPS and needs **no inbound port**. You decide which models, payment amounts and destinations each application can use.
 
-> **[0.2.0-rc.5](VERSION) · Release candidate for public review.** Start with synthetic credentials. The two demos above run in your browser and make no live purchases or model calls.
+> **Release candidate for public review.** Start with synthetic credentials. The browser demos and the local policy demo make no live purchases or model calls.
+
+## See the node enforce a limit
+
+![An unapproved model is denied. One approved request succeeds. The next hits the quota. Only one simulated provider call occurs.](examples/agent-policy/demo.gif)
+
+[Reproduce these results with MCP or the LangChain tool adapter](examples/agent-policy/README.md). The example runs the node's real policy checks using synthetic signed requests and a mock provider. No account or VDS is required.
 
 ## How a request reaches the provider
 
@@ -80,8 +88,6 @@ The budget counts **attempted checkout value** for the lifetime of the local gra
 | Trace a signed request | [Polling](gate_connector/node.py) → [Authorization](gate_connector/secure.py) → [Policy](gate_connector/policy.py) → [Execution](gate_connector/executor.py) |
 | Revoke a grant or investigate a timeout | [Reconciliation guide](OPERATIONS.md#grants-orders-and-reconciliation) · [Journal](gate_connector/ledger.py) |
 | Back up, upgrade or recover a server | [Maintenance](OPERATIONS.md#backup-and-update) · [Restore](OPERATIONS.md#restore-to-a-clean-vds) · [Before live use](OPERATIONS.md#before-using-live-credentials) |
-
-[![Check node](https://github.com/anshin000/gatebykey-vds/actions/workflows/debian.yml/badge.svg?branch=main)](https://github.com/anshin000/gatebykey-vds/actions/workflows/debian.yml)
 
 <details>
 <summary><strong>Reproduce the package and firewall checks</strong></summary>
