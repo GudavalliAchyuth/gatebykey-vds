@@ -13,7 +13,8 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          set-safe-directory: false
+          # Checkout runs as a different UID inside the Debian container.
+          set-safe-directory: true
       - run: bash tests/check-release.sh
   firewall:
     runs-on: ubuntu-latest
@@ -25,4 +26,13 @@ jobs:
       - run: |
           sudo apt-get update
           sudo apt-get install -y nftables iproute2
-          sudo bash tests/test_firewall.sh
+      - name: Test nftables in disposable network namespaces
+        run: |
+          # Mapped root cannot traverse the runner's private home directory.
+          # Stage just the three public test inputs under a root-owned path.
+          root=$(sudo mktemp -d /tmp/gbk-fw.XXXXXXXX)
+          trap 'sudo rm -rf -- "$root"' EXIT
+          for file in tests/test_firewall.sh system/network.py system/guard.nft; do
+            sudo install -D -m 0644 "$file" "$root/$file"
+          done
+          sudo bash "$root/tests/test_firewall.sh"
