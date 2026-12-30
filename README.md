@@ -70,6 +70,8 @@ For Studio, specify a Studio node and its public key from the operator. [See the
 
 ### Prepare offline
 
+[Try the one-file walkthrough](examples/offline-integration/README.md) to see the edits in a disposable project before connecting a VDS.
+
 [Check compatibility without edits](PROMPTS.md#check-compatibility-offline) or use one of these prompts to **change the source code** in a development copy.
 
 ```text
