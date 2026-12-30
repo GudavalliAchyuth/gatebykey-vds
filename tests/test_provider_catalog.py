@@ -271,6 +271,21 @@ class CatalogBoundary(unittest.TestCase):
                    content_type="application/x-www-form-urlencoded", body=urlencode(data))
         return dict(job=job, approval=approval)
 
+    def test_stripe_checkout_paths_require_the_returned_session(self):
+        account, *_ = self.enroll("stripe")
+        profile = node.base_config(self.home)["accounts"][account]
+        sid = "cs_test_" + uuid4().hex
+        for prefix in ("c", "g"):
+            url = "https://checkout.stripe.com/" + prefix + "/pay/" + sid + "#fidFixture%20ok"
+            payload = dict(status="open", url=url, id=sid)
+            self.assertEqual(executor.project_response("stripe.checkout", payload, profile), {"checkout_url": url})
+            for bad in (dict(payload, id="cs_test_different"), dict(payload, url=url.replace("/pay/", "/other/")),
+                        dict(payload, url=url.replace("/" + prefix + "/", "/x/")),
+                        dict(payload, url=url.replace("#", "?arg=x#")),
+                        dict(payload, url=url.replace(".com/", ".com.example.org/"))):
+                with self.assertRaises(ValueError):
+                    executor.project_response("stripe.checkout", bad, profile)
+
     def test_checkout_projection_and_failed_sealing(self):
         for suffix in ("?extra=value", "#token={}", "#encoded={}"):
             account, token, _ = self.enroll("stripe")

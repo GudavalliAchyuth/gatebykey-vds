@@ -116,7 +116,10 @@ def project_response(operation, payload, profile):
     suffix=url[len(profile["checkout_origin"]):]
     require(len(suffix)<=8192 and not suffix.startswith("//"))
     if operation=="stripe.checkout" and "#" in suffix:
-        require(re.fullmatch(r"/c/pay/cs_[a-zA-Z0-9_]+#[a-zA-Z0-9%_+=.-]+",suffix))
+        match = re.fullmatch(r"/([cg])/pay/(cs_[a-zA-Z0-9_]+)#[a-zA-Z0-9%_+=.-]+", suffix)
+        require(match is not None)
+        if match[1] == "g" or "id" in payload:
+            require(payload.get("id") == match[2])
     else:
         require(re.fullmatch(r"/[A-Za-z0-9_/-]+", suffix))
     return {"checkout_url": url}
