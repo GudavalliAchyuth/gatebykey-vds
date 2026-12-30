@@ -189,8 +189,36 @@ def restore(args):
             shutil.rmtree(tmp)
 
 
+def unpack_release(path, source):
+    """Expand a verified release into a new private directory without following archive links."""
+    with zipfile.ZipFile(path) as archive:
+        entries = archive.infolist()
+        require(0 < len(entries) <= 1024 and sum(f.file_size for f in entries) < 16 * 1024**2,
+                "Unexpected release size")
+        names = set()
+        for item in entries:
+            name = item.filename.removesuffix("/")
+            parts = name.split("/")
+            kind = stat.S_IFMT(item.external_attr >> 16)
+            require(parts[0] == "gatebykey-vds" and name not in names and len(parts) <= 16
+                    and item.filename == item.orig_filename and len(name) <= 255
+                    and all(p not in ("", ".", "..") and "\\" not in p for p in parts)
+                    and (len(parts) > 1 or item.is_dir())
+                    and kind in (0, stat.S_IFDIR if item.is_dir() else stat.S_IFREG),
+                    "Invalid release path")
+            names.add(name)
+        for item in entries:
+            if not item.is_dir():
+                target = source / item.filename
+                target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                with archive.open(item) as incoming, target.open("xb") as output:
+                    shutil.copyfileobj(incoming, output)
+                    require(output.tell() == item.file_size, "Release member size mismatch")
+
+
 def stage_release(archive, stage):
     trusted(archive)
+    require(archive.stat().st_size <= 16 * 1024**2, "Unexpected archive size")
     trusted(CONF / "release.pub")
     signature = Path(str(archive) + ".sig")
     trusted(signature)
@@ -205,15 +233,7 @@ def stage_release(archive, stage):
             "-s", signature, stdin=stream)
     source = stage / "source"
     source.mkdir()
-    with zipfile.ZipFile(stage / "release.zip") as z:
-        names = set()
-        require(sum(f.file_size for f in z.infolist()) < 16 * 1024**2, "Unexpected release size")
-        for f in z.infolist():
-            parts = f.filename.split("/")
-            require(parts[0] == "gatebykey-vds" and ".." not in parts and not Path(f.filename).is_absolute()
-                    and f.filename not in names and not stat.S_ISLNK(f.external_attr >> 16), "Invalid release path")
-            names.add(f.filename)
-        z.extractall(source)
+    unpack_release(stage / "release.zip", source)
     run("bash", source / "gatebykey-vds/setup.sh", "--stage", stage / "image")
 
 

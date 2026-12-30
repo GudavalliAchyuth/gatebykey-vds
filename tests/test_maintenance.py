@@ -3,6 +3,7 @@ import os
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -37,6 +38,29 @@ class RestoreTests(unittest.TestCase):
         first.rename(tmp)
         second.rename(first)
         tmp.rename(second)
+
+    def test_release_paths_are_validated_before_writes(self):
+        base = self.state.parent
+        source = base / "source"
+        source.mkdir()
+        archive = base / "archive.zip"
+        for name in ("gatebykey-vds/../other", "gatebykey-vds/./setup.sh", "gatebykey-vds//setup.sh",
+                     "/gatebykey-vds/setup.sh", "another/setup.sh", "gatebykey-vds/link"):
+            with zipfile.ZipFile(archive, "w") as z:
+                z.writestr("gatebykey-vds/setup.sh", "synthetic")
+                entry = zipfile.ZipInfo(name)
+                if name.endswith("/link"):
+                    entry.external_attr = 0o120777 << 16
+                z.writestr(entry, "synthetic")
+            with self.assertRaises(ValueError):
+                m.unpack_release(archive, source)
+            self.assertFalse(list(source.iterdir()))
+        with zipfile.ZipFile(archive, "w") as z:
+            z.writestr("gatebykey-vds/setup.sh", "synthetic")
+        m.unpack_release(archive, source)
+        self.assertEqual((source / "gatebykey-vds/setup.sh").read_text(), "synthetic")
+        with self.assertRaises(FileExistsError):
+            m.unpack_release(archive, source)
 
     def test_resume_before_and_after_exchange(self):
         with patch.object(m, "exchange", side_effect=OSError()), self.assertRaises(OSError):

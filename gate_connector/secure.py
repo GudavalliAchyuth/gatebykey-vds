@@ -8,6 +8,7 @@ from nacl.public import SealedBox
 from nacl.signing import SigningKey, VerifyKey
 
 from .diagnostics import event
+from .provider_catalog import check_box
 from .policy import ID, PROFILES, decode, require
 
 
@@ -112,6 +113,7 @@ def execute_signed(packet, config, key):
             encrypted = Path(local["secret_dir"]) / (account + ".box")
             value = open_credentials(key, encrypted.read_bytes())
             require(value["account"] == account and value["project"] == config["project"])
+            check_box(local["accounts"][account], value)
             return value["credentials"]
         outcome = execute(encode(job), local, local["state"], credential_reader=credentials)
         if job["operation"] == "chat":

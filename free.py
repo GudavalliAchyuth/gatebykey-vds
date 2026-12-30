@@ -47,6 +47,8 @@ def archive():
             "selfhost",
             "secure",
             "policy",
+            "provider_catalog",
+            "provider_data",
             "local_policy",
             "ledger",
             "executor",

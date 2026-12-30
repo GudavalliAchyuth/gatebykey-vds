@@ -12,6 +12,7 @@ from uuid import UUID
 from gate_connector import node, selfhost
 from gate_connector.secure import open_credentials, seal, sign
 from gate_connector.local_policy import check_profile
+from gate_connector.provider_catalog import binding
 from gate_connector.policy import require
 
 ORIGIN = "https://api.openai.com"
@@ -159,6 +160,7 @@ def run(data):
         profile = dict(
             operation="chat",
             origin=ORIGIN,
+            provider="openai",
             models=[data["model"]],
             signer=signer,
             max_tokens=data["max_tokens"],
@@ -182,6 +184,7 @@ def run(data):
             )
             payload = seal(public(key), values)
         validate(values["credentials"]["api_key"])
+        payload = seal(public(key), dict(values, binding=binding(profile)))
         node.write(root / (account + ".box"), payload)
         node.write(root / (account + ".policy.json"), node.encode(profile))
         node.write(root / "node.json", node.encode(config))

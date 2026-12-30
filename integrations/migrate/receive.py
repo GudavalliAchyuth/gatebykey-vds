@@ -56,7 +56,12 @@ def receive(home, exchange, account, signer, policy, origin, timeout):
         )
         selfhost.trust(home, key, args)
     require(node.base_config(home)["accounts"][account] == dict(local, signer=signer))
-    require((home / (account + ".box")).read_bytes() == box)
+    # New nodes re-seal the imported credentials with the local destination binding.
+    installed = (home / (account + ".box")).read_bytes()
+    if installed != box:
+        from gate_connector.provider_catalog import binding
+        expected = secure.open_credentials(key, box)
+        require(secure.open_credentials(key, installed) == dict(expected, binding=binding(dict(local, signer=signer))))
     emit(
         receipt,
         secure.sign(

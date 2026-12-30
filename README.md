@@ -14,11 +14,15 @@
   <a href="https://gatebykey.com/">GateByKey.com</a>
 </p>
 
-[![Check node](https://github.com/anshin000/gatebykey-vds/actions/workflows/debian.yml/badge.svg?branch=main)](https://github.com/anshin000/gatebykey-vds/actions/workflows/debian.yml)   ·   [Apache 2.0](LICENSE)   ·   [0.2.0-rc.5](VERSION)   ·   [Security](SECURITY.md)   ·   [Contribute](CONTRIBUTING.md)
+[![Check node](https://github.com/anshin000/gatebykey-vds/actions/workflows/debian.yml/badge.svg?branch=main)](https://github.com/anshin000/gatebykey-vds/actions/workflows/debian.yml)   ·   [Apache 2.0](LICENSE)   ·   [0.3.0-rc.1](VERSION)   ·   [Security](SECURITY.md)   ·   [Contribute](CONTRIBUTING.md)
 
 **GateByKey VDS** runs on your dedicated Debian 13 server. It polls for signed requests over outbound HTTPS and needs **no inbound port**. You decide which models, payment amounts and destinations each application can use.
 
 > **Release candidate for public review.** Start with synthetic credentials. The browser demos and the local policy demo make no live purchases or model calls.
+
+[Choose a provider](docs/providers.md) · [Review the transport policy](gate_connector/provider_catalog.py)
+
+Use one local grant per account. The same application can call different LLMs and create checkout links without sharing provider credentials across them.
 
 ## Integrate with Claude Code
 

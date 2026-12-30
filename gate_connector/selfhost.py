@@ -16,6 +16,7 @@ from nacl.signing import VerifyKey
 from . import node, ledger
 from .diagnostics import event
 from .local_policy import check_profile
+from .provider_catalog import CATALOG, LIMIT, binding, check_box, signed_catalog
 from .policy import decode, require
 from .secure import encode, open_credentials, seal, sign
 
@@ -59,6 +60,16 @@ def trust(home, key, args):
     profile = decode(args.policy.read_text(encoding="utf-8"))
     require("signer" not in profile and profile["origin"] == args.allow_origin)
     profile["signer"] = signer.encode().hex()
+    require("provider_record" not in profile)
+    options = [getattr(args, name, None) for name in ("catalog", "catalog_signature", "catalog_key", "catalog_sha256")]
+    if any(options):
+        require(all(options))
+        require(args.catalog_key not in (public, profile["signer"]))
+        require(profile["operation"] == "chat" and profile["provider"] not in CATALOG)
+        with args.catalog.open("rb") as stream, args.catalog_signature.open("rb") as signature:
+            catalog = signed_catalog(stream.read(LIMIT + 1), args.catalog_sha256,
+                                     args.catalog_key, signature.read(65))
+        profile["provider_record"] = dict(catalog[profile["provider"]])
     check_profile(profile)
     if profile["operation"] != "chat":
         from urllib.parse import urlsplit
@@ -72,11 +83,17 @@ def trust(home, key, args):
         data = args.sealed.read_bytes()
         contents = open_credentials(key, data)
         require(contents["project"] == config["project"] and contents["account"] == account)
+        if "binding" in contents or "profile" in contents:
+            check_box(profile, contents)
+        secrets = contents["credentials"]
     else:
         secrets = {"api_key": node.hidden("Provider API key")}
         if profile["operation"] == "betatransfer.checkout":
             secrets["api_secret"] = node.hidden("BetaTransfer signing secret")
-        data = seal(public, dict(project=config["project"], account=account, credentials=secrets))
+    expected = {"api_key", "api_secret"} if profile["operation"] == "betatransfer.checkout" else {"api_key"}
+    require(type(secrets) is dict and set(secrets) == expected)
+    data = seal(public, dict(project=config["project"], account=account, credentials=secrets,
+                             binding=binding(profile)))
     node.write(box, data)
     node.write(policy, encode(profile))
 
@@ -169,6 +186,10 @@ def main():
     add.add_argument("signer", help="Application public key, verified independently")
     add.add_argument("policy", type=Path)
     add.add_argument("--allow-origin", required=True, help="HTTPS provider origin verified separately")
+    add.add_argument("--catalog", type=Path, help="Reviewed offline catalog for a new chat provider")
+    add.add_argument("--catalog-signature", type=Path, help="Detached raw Ed25519 signature")
+    add.add_argument("--catalog-key", help="Independently verified release public key in hex")
+    add.add_argument("--catalog-sha256", help="Operator-approved SHA-256 of exact catalog bytes")
     add.add_argument("sealed", type=Path, nargs="?", help="Optional sealed credential file")
     actions.add_parser("revoke").add_argument("account", type=UUID)
     pending = actions.add_parser("pending", help="List ambiguous results, including legacy records")

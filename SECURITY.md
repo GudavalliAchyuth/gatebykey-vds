@@ -25,6 +25,14 @@ Keep console access. Stop the node with `systemctl stop gatebykey` before local 
 
 If you must restore management access, use the independent console and establish a separate upstream firewall allowing only your management address first. Disable the node and guard with `systemctl disable --now gatebykey-watch.timer gatebykey gatebykey-guard`. The table stays active until reboot or explicit removal via `nft delete table inet gbk_node`. Restore only the management service you previously used after verifying its authentication and the upstream filter. Never flush unrelated firewall tables.
 
+## Provider records
+
+A catalog is data. The [local policy](gate_connector/provider_catalog.py) independently verifies built-in routes. A signed community record can describe a new compatible chat service. It cannot replace a built-in service, supply headers, request another account, select a signing algorithm or load a plugin. Verify the catalog key, digest and actual provider origin independently. An operator who approves the wrong service can still grant it their own data.
+
+New grants bind the account credential to the chosen provider, protocol, destination, checkout host and application signer. Legacy unbound grants still depend on the integrity of their local policy. Re-enroll with a fresh account and rotate credentials to gain this binding. An attacker controlling the node or an application that puts secrets into a prompt is outside this guarantee.
+
+BetaTransfer's existing legacy protocol uses MD5 and a URL token. Do not copy that mechanism into new integrations. For deployments that prohibit either, keep the BetaTransfer grant disabled. Neither catalog membership nor a checkout link confirms a payment. See [provider setup and restrictions](docs/providers.md).
+
 ## Reporting a vulnerability
 
 Use **Security → Report a vulnerability** if the repository has private reporting enabled ([GitHub instructions](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/report-privately)). Otherwise report privately to the operator who supplied the deployment. Include the version and steps using synthetic data. Omit real credentials, packets, orders and logs from public reports.

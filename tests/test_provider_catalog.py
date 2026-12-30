@@ -1,0 +1,244 @@
+"""Synthetic wire captures through enrollment, authorization, quotas and signing."""
+import json
+import tempfile
+import time
+import unittest
+from contextlib import redirect_stderr
+from hashlib import sha256
+from io import StringIO
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlencode
+from uuid import uuid4
+
+from nacl.exceptions import BadSignatureError
+from nacl.signing import SigningKey
+
+from gate_connector import executor, node, secure, selfhost
+from gate_connector import provider_catalog as catalog
+
+
+def public(key):
+    return key.verify_key.encode().hex()
+
+
+def bundle(extra):
+    data = json.loads(catalog.DATA)
+    data["providers"] = sorted(data["providers"] + [extra], key=lambda item: item["id"])
+    return secure.encode(data)
+
+
+class CatalogBoundary(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        home = self.home = Path(tmp.name)
+        (home / "runtime").mkdir()
+        executor.initialize(home / "runtime/journal.db")
+        self.key, self.signer = SigningKey.generate(), SigningKey.generate()
+        self.route = dict(project=str(uuid4()), tenant="sample", node=public(self.key))
+        (home / "node.json").write_bytes(secure.encode(dict(self.route, url="https://gatebykey.com")))
+        self.network = self.enterContext(patch("socket.socket.connect", side_effect=AssertionError("offline")))
+        self.https = self.enterContext(patch("http.client.HTTPSConnection"))
+        self.http = self.https.return_value
+        self.response = self.http.getresponse.return_value.__enter__.return_value
+        self.response.status = 200
+        self.log = self.enterContext(redirect_stderr(StringIO()))
+        self.extra = dict(catalog.CATALOG["openai"], id="demo", name="Demo", status="community",
+                          host="new.example.org")
+        self.secrets = []
+
+    def tearDown(self):
+        self.network.assert_not_called()
+        for value in self.secrets:
+            self.assertNotIn(value, self.log.getvalue())
+
+    def enroll(self, code, **options):
+        record = self.extra if code == "demo" else catalog.CATALOG[code]
+        origin = "https://" + (record["host"] or "payments.example.org")
+        account = str(uuid4())
+        if record["protocol"] == "chat-v1":
+            policy = dict(operation="chat", origin=origin, models=["demo"], max_tokens=16, max_calls=2)
+        else:
+            policy = dict(operation=code + ".checkout", origin=origin, currencies=["EUR"], max_calls=2,
+                          max_amount_minor=1100, max_total_minor={"EUR": 1200},
+                          checkout_origin="https://" + (record["checkout_host"] or "pay.example.org"),
+                          success_url="https://shop.example.org/ok", cancel_url="https://shop.example.org/cancel",
+                          callback_url="https://shop.example.org/callback" if code == "betatransfer" else "")
+        path = self.home / "approval.json"
+        path.write_bytes(secure.encode(dict(policy, provider=code)))
+        args = SimpleNamespace(account=account, signer=public(self.signer), policy=path,
+                               allow_origin=origin, sealed=None, **options)
+        token, secret = uuid4().hex, uuid4().hex
+        self.secrets.extend([token, secret])
+        with patch.object(node, "hidden", side_effect=[token, secret]):
+            selfhost.trust(self.home, self.key, args)
+        return account, token, secret
+
+    def route_for(self, account, operation):
+        return dict(self.route, operation=operation, account=account, id=uuid4().hex,
+                    expires_at=int(time.time()) + 60)
+
+    def chat(self, account):
+        route = self.route_for(account, "chat")
+        inputs = dict(model="demo", messages=[dict(role="user", content="synthetic-question")], max_tokens=4)
+        box = secure.sealed_field(public(self.key), "request", dict(route=route, input=inputs))
+        intent = dict(route, input={"sealed": box})
+        return dict(approval=secure.sign(self.signer, "intent", intent), job=secure.chat_job(intent))
+
+    def reply(self, packet, content="synthetic-answer"):
+        if packet["job"]["operation"] == "chat":
+            self.response.read.return_value = secure.encode(dict(
+                choices=[dict(message=dict(role="assistant", content=content))],
+                usage=dict(prompt_tokens=1, completion_tokens=1)))
+        config = node.base_config(self.home)
+        result = node.deliver(packet, config, self.key)
+        for marker in self.secrets + ["synthetic-question", "synthetic-answer"]:
+            self.assertNotIn(marker, json.dumps([packet, result]))
+        return secure.verify(public(self.key), "reply", result)["result"]
+
+    def test_chat_destinations_and_account_isolation(self):
+        grants = {name: self.enroll(name) for name in catalog.CHAT_BASES}
+        for name, (account, token, _) in grants.items():
+            packet = self.chat(account)
+            count = self.http.request.call_count
+            reply = self.reply(packet)
+            self.assertEqual(reply["status"], "completed")
+            opened = secure.open_credentials(self.signer, secure.check_field(reply["sealed"]))
+            self.assertEqual(opened["result"]["result"]["text"], "synthetic-answer")
+            self.assertEqual(self.reply(packet), reply)
+            self.assertEqual(self.http.request.call_count, count + 1)
+            method, path, body, headers = self.http.request.call_args.args
+            self.assertEqual(self.https.call_args.args[0], catalog.CATALOG[name]["host"])
+            self.assertEqual((method, path), ("POST", catalog.CATALOG[name]["path"]))
+            self.assertNotIn(token.encode(), body)
+            self.assertEqual(headers["Authorization"], "Bearer " + token)
+            self.assertEqual(set(headers), {"Content-Type", "Accept", "Authorization"})
+            for other in self.secrets:
+                if other != token:
+                    self.assertNotIn(other, str(self.http.request.call_args))
+
+    def test_relay_cannot_inject_or_swap(self):
+        one, *_ = self.enroll("openai")
+        two, *_ = self.enroll("arliai")
+        for change in ({"account": two}, {"provider": "arliai"}, {"path": "/chat/completions"},
+                       {"origin": catalog.CHAT_BASES["arliai"]}, {"headers": {"Authorization": "example"}}):
+            packet = self.chat(one)
+            packet["job"].update(change)
+            self.assertEqual(self.reply(packet)["status"], "denied")
+        self.http.request.assert_not_called()
+
+    def test_box_stays_bound_after_policy_replacement(self):
+        account, *_ = self.enroll("openai")
+        path = self.home / (account + ".policy.json")
+        profile = json.loads(path.read_bytes())
+        profile.update(provider="arliai", origin="https://api.arliai.com")
+        path.write_bytes(secure.encode(profile))
+        self.assertEqual(self.reply(self.chat(account))["status"], "unavailable")
+        del profile["provider"]
+        path.write_bytes(secure.encode(profile))
+        self.assertEqual(self.reply(self.chat(account))["status"], "unavailable")
+        self.http.request.assert_not_called()
+
+    def test_local_limit_edit_requires_new_grant(self):
+        account, *_ = self.enroll("openai")
+        path = self.home / (account + ".policy.json")
+        profile = json.loads(path.read_bytes())
+        path.write_bytes(secure.encode(dict(profile, max_calls=100)))
+        self.assertEqual(self.reply(self.chat(account))["status"], "unavailable")
+        self.http.request.assert_not_called()
+
+    def test_no_redirect_or_credential_echo(self):
+        account, token, _ = self.enroll("deepseek")
+        self.response.status = 307
+        self.assertEqual(self.reply(self.chat(account))["status"], "unknown")
+        self.assertEqual(self.http.request.call_count, 1)
+        self.response.status = 200
+        self.assertEqual(self.reply(self.chat(account), token)["status"], "unknown")
+        self.assertEqual(self.reply(self.chat(account))["status"], "quota_exhausted")
+        self.assertEqual(self.http.request.call_count, 2)
+
+    def test_external_catalog_needs_both_pins_and_owner_consent(self):
+        key = SigningKey.generate()
+        path, sig = self.home / "catalog", self.home / "signature"
+        raw = bundle(self.extra)
+        path.write_bytes(raw)
+        sig.write_bytes(key.sign(b"GateByKey/providers/v1\0" + raw).signature)
+        options = dict(catalog=path, catalog_sha256=sha256(raw).hexdigest(),
+                       catalog_key=public(key), catalog_signature=sig)
+        with self.assertRaises(ValueError):
+            self.enroll("demo")
+        with self.assertRaises(ValueError):
+            self.enroll("demo", **dict(options, catalog_sha256="0" * 64))
+        with self.assertRaises(BadSignatureError):
+            self.enroll("demo", **dict(options, catalog_key=public(SigningKey.generate())))
+        self.assertFalse(list(self.home.glob("*.box")))
+        account, *_ = self.enroll("demo", **options)
+        path.unlink()
+        self.assertEqual(self.reply(self.chat(account))["status"], "completed")
+        self.assertEqual(self.https.call_args.args[0], "new.example.org")
+
+    def test_independent_validation_even_if_digest_matches(self):
+        for delta in ({"host": "api.openai.com"}, {"host": "127.0.0.1"}, {"path": "/chat/completions#x"},
+                      {"headers": {}}, {"signer": "test"}, {"protocol": "stripe-checkout-v1"},
+                      {"host": "api.openai.com@new.example.org"}, {"schema": True}):
+            raw = bundle(dict(self.extra, **delta))
+            with self.subTest(delta=delta), self.assertRaises(ValueError):
+                catalog.load(raw, sha256(raw).hexdigest())
+        for raw in (catalog.DATA.replace(b'"schema":1', b'"schema":1,"schema":1', 1),
+                    catalog.DATA.replace(b"api.openai.com", b"api.other.org"), b" " * (catalog.LIMIT + 1)):
+            with self.assertRaises(ValueError):
+                catalog.load(raw, sha256(raw).hexdigest())
+        for name in ("onecapital", "nowpayments", "stripe", "betatransfer"):
+            with self.assertRaises(ValueError):
+                catalog.resolve(dict(provider=name, operation="chat", origin="https://api.openai.com"))
+
+    def order(self, account, code):
+        profile = node.base_config(self.home)["accounts"][account]
+        route = self.route_for(account, profile["operation"])
+        urls = {k: profile[k] for k in ("success_url", "cancel_url", "callback_url")}
+        approval = secure.sign(self.signer, "intent", dict(route, input=dict(urls, amount_minor=1000, currency="EUR")))
+        del route["node"]
+        if code == "stripe":
+            data = {"mode": "payment", "success_url": urls["success_url"], "cancel_url": urls["cancel_url"],
+                    "payment_method_types[0]": "card", "metadata[order_id]": route["id"],
+                    "line_items[0][quantity]": "1", "line_items[0][price_data][currency]": "eur",
+                    "line_items[0][price_data][unit_amount]": "1000",
+                    "line_items[0][price_data][product_data][name]": "Payment"}
+        else:
+            data = dict(orderId=route["id"], amount="10.00", currency="EUR", urlResult=urls["callback_url"],
+                        urlSuccess=urls["success_url"], urlFail=urls["cancel_url"], locale="en",
+                        fullCallback="1", user_comment="Payment")
+        job = dict(route, method="POST", version=1, path=catalog.CATALOG[code]["path"],
+                   content_type="application/x-www-form-urlencoded", body=urlencode(data))
+        return dict(job=job, approval=approval)
+
+    def test_both_checkouts_local_signing_amount_and_budget(self):
+        for code in ("stripe", "betatransfer"):
+            account, token, secret = self.enroll(code)
+            profile = node.base_config(self.home)["accounts"][account]
+            url = profile["checkout_origin"] + "/ok"
+            self.response.read.return_value = secure.encode(dict(status="open", url=url, private=token))
+            count = self.http.request.call_count
+            packet = self.order(account, code)
+            original = packet["job"]["body"]
+            for change in (original + "&extra=1", original.replace("1000", "999").replace("10.00", "9.99")):
+                packet["job"]["body"] = change
+                self.assertEqual(self.reply(packet)["status"], "denied")
+            packet["job"]["body"] = original
+            self.assertEqual(self.reply(packet)["result"], {"checkout_url": url})
+            self.assertEqual(self.reply(self.order(account, code))["status"], "quota_exhausted")
+            self.assertEqual(self.http.request.call_count, count + 1)
+            self.assertEqual(self.https.call_args.args[0], profile["origin"][8:])
+            method, path, body, headers = self.http.request.call_args.args
+            self.assertEqual(method, "POST")
+            self.assertNotIn(secret, str(self.http.request.call_args))
+            if code == "stripe":
+                self.assertEqual(path, "/v1/checkout/sessions")
+                self.assertEqual(headers["Authorization"], "Bearer " + token)
+                self.assertEqual(headers["Idempotency-Key"], packet["job"]["id"])
+            else:
+                self.assertEqual(path, "/api/payment?token=" + token)
+                self.assertNotIn("Authorization", headers)
+                self.assertIn("sign", parse_qs(body.decode()))

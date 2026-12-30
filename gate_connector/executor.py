@@ -12,6 +12,7 @@ from urllib.parse import quote_plus
 
 from . import ledger
 from .diagnostics import event
+from .provider_catalog import resolve
 from .policy import ID, decode, origin, project_response, require, validate
 from .signing import betatransfer_sign
 
@@ -63,8 +64,9 @@ def _send(job, profile, fields, credentials, ca_file):
     context = ssl.create_default_context(cafile=ca_file)
     key = credentials["api_key"]
     require(type(key) is str and key.isascii() and len(key) >= 12 and key.isprintable())
+    require(not key.lower().startswith(("sk-keyguard-", "sk-gatebykey-")))
     forbidden = [key]
-    path, body = job["path"], job["body"].encode("utf-8")
+    path, body = resolve(profile)["path"], job["body"].encode("utf-8")
     headers = {"Content-Type": job["content_type"], "Accept": "application/json"}
     if job["operation"] == "betatransfer.checkout":
         secret = credentials["api_secret"]

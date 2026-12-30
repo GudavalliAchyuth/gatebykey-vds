@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 from nacl.signing import VerifyKey
 
 from .policy import origin, require
+from .provider_catalog import resolve
 
 
 def dns_origin(value):
@@ -21,6 +22,11 @@ def check_profile(profile):
     common = {"origin", "operation", "signer", "max_calls"}
     operation = profile["operation"]
     dns_origin(profile["origin"])
+    if "provider" in profile:
+        common.add("provider")
+        if "provider_record" in profile:
+            common.add("provider_record")
+        resolve(profile)
     require(type(profile["max_calls"]) is int and profile["max_calls"] > 0)
     require(VerifyKey(bytes.fromhex(profile["signer"])).encode().hex() == profile["signer"])
     if operation == "chat":

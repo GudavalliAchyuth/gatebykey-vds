@@ -2,6 +2,10 @@
 
 The public project covers the dedicated VDS installer, connector and their tests. You can contribute without a GateByKey account, hosted gateway or provider key.
 
+## Provider contributions
+
+See [provider records](docs/providers.md) for the offline catalog check. Changes to trusted transports, order validation, secret handling and signing need separate connector review and synthetic request captures. Include at least one denial test that proves there was no provider call.
+
 ## Pick a task
 
 Browse [starter issues](https://github.com/anshin000/gatebykey-vds/labels/good%20first%20issue) or [requests for help](https://github.com/anshin000/gatebykey-vds/labels/help%20wanted). Small, reproducible changes are easiest to review. If you want to change the protocol, discuss compatibility in an issue before writing a large patch.

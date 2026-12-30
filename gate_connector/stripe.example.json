@@ -1,4 +1,5 @@
 {
+  "provider": "stripe",
   "operation": "stripe.checkout",
   "origin": "https://api.stripe.com",
   "checkout_origin": "https://checkout.stripe.com",
