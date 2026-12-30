@@ -313,9 +313,11 @@ class CatalogBoundary(unittest.TestCase):
                 self.assertEqual(path, "/v1/checkout/sessions")
                 self.assertEqual(headers["Authorization"], "Bearer " + token)
                 self.assertEqual(headers["Idempotency-Key"], packet["job"]["id"])
+                self.assertEqual(headers["Stripe-Version"], "2025-03-31.basil")
             else:
                 self.assertEqual(path, "/api/payment?token=" + token)
                 self.assertNotIn("Authorization", headers)
+                self.assertNotIn("Stripe-Version", headers)
                 self.assertIn("sign", parse_qs(body.decode()))
                 wire = {key: values[0] for key, values in parse_qs(body.decode()).items()}
                 signature = wire.pop("sign")

@@ -79,6 +79,8 @@ def _send(job, profile, fields, credentials, ca_file):
     else:
         headers["Authorization"] = "Bearer " + key
         if job["operation"] == "stripe.checkout":
+            # Keep the validated card-only form independent of account default API changes.
+            headers["Stripe-Version"] = "2025-03-31.basil"
             headers["Idempotency-Key"] = job["id"]
 
     with closing(http.client.HTTPSConnection(target.hostname, target.port, context=context, timeout=10)) as conn:
@@ -90,7 +92,9 @@ def _send(job, profile, fields, credentials, ca_file):
         require(time.time() < job["expires_at"])
         conn.request("POST", path, body, headers)
         with conn.getresponse() as response:
-            require(200 <= response.status < 300)
+            if not 200 <= response.status < 300:
+                event("provider_http_error", status=response.status)
+                raise ValueError("Provider HTTP error")
             raw = response.read(262_145)
             require(len(raw) <= 262_144)
     result = project_response(job["operation"], decode(raw.decode("utf-8")), profile)
