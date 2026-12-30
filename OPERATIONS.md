@@ -41,6 +41,22 @@ python3 -IB /opt/gatebykey/netcheck.py verify
 * `relay_connection`, `relay_dns` and `relay_busy` retry polling with a bounded delay of 3–60 seconds. A refused enrollment, certificate failure or local configuration error requires operator review. Check ownership and paired files. Never disable TLS verification.
 * `credential_unavailable` occurs before reservation. `provider_result_unknown` and `journal_commit_unknown` require reconciliation. On journal errors stop processing and recover the original journal. Never create an empty one for an existing identity.
 
+### What to check when an event appears
+
+Use the event code and local records. Keep request bodies, credentials and provider URLs out of logs.
+
+| Event | First check |
+| --- | --- |
+| `relay_refused` | Check the reported HTTP status against the node's enrollment and active grant. For example, confirm the node is still enrolled after a 403. |
+| `relay_certificate_invalid` | Check the node clock and trusted CA bundle. Keep certificate verification enabled. |
+| `budget_exhausted` | Compare the proposed amount with the remaining allowance for this account and currency. The node rejected this attempt before sending it. |
+| `budget_missing_history` | Check the journal backup for earlier attempts without an amount or currency. The node cannot compute the balance. Preserve the journal and investigate before resuming. |
+| `provider_result_unknown` | Look up the original request in provider records and follow [reconciliation](#grants-orders-and-reconciliation) for a checkout. A provider may have acted. Keep the reservation and avoid a second submission. |
+
+The relay checks are in [node.call](gate_connector/node.py). The budget checks run in
+[`_reserve`](gate_connector/executor.py) before dispatch. The same module's `execute`
+reports an uncertain provider result if `_send` fails after reservation.
+
 ## Grants, orders and reconciliation
 
 Define a console helper for the commands below.
