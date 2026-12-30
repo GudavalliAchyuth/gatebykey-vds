@@ -10,6 +10,7 @@
   <a href="integrations/mcp/README.md">Connect an agent</a> &nbsp; · &nbsp;
   <a href="https://gatebykey.com/#llm-demo">Try encrypted chat</a> &nbsp; · &nbsp;
   <a href="https://gatebykey.com/#demo">Try a checkout</a> &nbsp; · &nbsp;
+  <a href="OPENBAO.md">Optional OpenBao protection</a> &nbsp; · &nbsp;
   <a href="INSTALL.md">Install</a> &nbsp; · &nbsp;
   <a href="https://gatebykey.com/">GateByKey.com</a>
 </p>
