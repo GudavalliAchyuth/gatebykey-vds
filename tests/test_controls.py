@@ -1,4 +1,5 @@
 """Self-contained policy and delivery fixtures. No project, provider or private SDK needed."""
+import base64
 import json
 import sqlite3
 from contextlib import closing
@@ -48,6 +49,65 @@ class Controls(unittest.TestCase):
         box = secure.sealed_field(self.public, "request", {"route": route, "input": chat})
         intent = dict(route, input={"sealed": box})
         return dict(approval=secure.sign(self.signer, "intent", intent), job=secure.chat_job(intent))
+
+    def _private_box(self):
+        path = self.home / (self.account + ".box")
+        path.chmod(0o600)
+        key = self.home / "node.key"
+        key.write_bytes(self.node_key.encode())
+        key.chmod(0o600)
+        return path
+
+    def test_optional_transit_outer_layer(self):
+        from gate_connector import openbao
+        path = self._private_box()
+        original = path.read_bytes()
+        encoded = base64.b64encode(original).decode()
+        def fixture(account, operation, body):
+            self.assertEqual(account, self.account)
+            if operation == "encrypt":
+                self.assertEqual(body, {"plaintext": encoded})
+                return {"ciphertext": "vault:v1:ZmFrZQ=="}
+            self.assertEqual((operation, body), ("decrypt", {"ciphertext": "vault:v1:ZmFrZQ=="}))
+            return {"plaintext": encoded}
+
+        with patch.object(openbao, "_request", side_effect=fixture) as calls:
+            openbao.manage(self.home, self.account, protect=True)
+            after = path.read_bytes()
+            self.assertTrue(after.startswith(openbao.PREFIX))
+            self.assertNotIn(original, after)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            openbao.manage(self.home, self.account, protect=True)
+            self.assertEqual(path.read_bytes(), after)
+            calls.reset_mock()
+            denied = node.deliver(self.fixture("other"), self.cfg, self.node_key)
+            self.assertEqual(denied["data"]["result"]["status"], "denied")
+            calls.assert_not_called()
+            packet = self.fixture()
+            reply = node.deliver(packet, self.cfg, self.node_key)
+            self.assertEqual(reply["data"]["result"]["status"], "completed")
+            self.assertEqual(node.deliver(packet, self.cfg, self.node_key), reply)
+            calls.assert_called_once()
+            self.send.assert_called_once()
+
+    def test_transit_roundtrip_required_before_replace(self):
+        from gate_connector import openbao
+        path = self._private_box()
+        original = path.read_bytes()
+        replies = [{"ciphertext": "vault:v1:ZmFrZQ=="}, {"plaintext": base64.b64encode(b"x"*70).decode()}]
+        with patch.object(openbao, "_request", side_effect=replies), self.assertRaises(ValueError):
+            openbao.manage(self.home, self.account, protect=True)
+        self.assertEqual(path.read_bytes(), original)
+
+    def test_unavailable_transit_never_reaches_provider(self):
+        from gate_connector import openbao
+        path = self._private_box()
+        path.write_bytes(openbao.PREFIX + b"vault:v1:ZmFrZQ==")
+        with patch.object(openbao, "_request", side_effect=TimeoutError()):
+            result = node.deliver(self.fixture(), self.cfg, self.node_key)
+        self.assertNotEqual(result["data"]["result"]["status"], "completed")
+        self.send.assert_not_called()
+        self.assertNotIn(self.credential, repr(result))
 
     def test_delivery_quota_and_replay(self):
         packet = self.fixture()

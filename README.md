@@ -10,6 +10,7 @@
   <a href="integrations/mcp/README.md">Connect an agent</a> &nbsp; · &nbsp;
   <a href="https://gatebykey.com/#llm-demo">Try encrypted chat</a> &nbsp; · &nbsp;
   <a href="https://gatebykey.com/#demo">Try a checkout</a> &nbsp; · &nbsp;
+  <a href="OPENBAO.md">Optional OpenBao protection</a> &nbsp; · &nbsp;
   <a href="INSTALL.md">Install</a> &nbsp; · &nbsp;
   <a href="https://gatebykey.com/">GateByKey.com</a>
 </p>
@@ -26,7 +27,7 @@ Use one local grant per account. The same application can call different LLMs an
 
 ## Integrate with Claude Code
 
-[All prompts in English](PROMPTS.md#en) · [Все промпты на русском](PROMPTS.md#ru) · [Move a key from .env](PROMPTS.md#move-a-key-from-env)
+[All prompts in English](PROMPTS.md#en) · [Все промпты на русском](PROMPTS.md#ru) · [Todos los prompts en español](PROMPTS.md#es) · [Move a key from .env](PROMPTS.md#move-a-key-from-env)
 
 ### GateByKey Free on your own VDS
 

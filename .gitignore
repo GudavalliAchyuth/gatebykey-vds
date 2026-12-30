@@ -11,6 +11,8 @@
 !/gate_connector/local_policy.py
 !/gate_connector/selfhost.py
 !/gate_connector/secure.py
+!/gate_connector/openbao.py
+!/OPENBAO.md
 !/gate_connector/signing.py
 !/gate_connector/executor.py
 !/gate_connector/policy.py

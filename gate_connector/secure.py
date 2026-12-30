@@ -111,7 +111,11 @@ def execute_signed(packet, config, key, *, defer_completion=False):
         # the local request profile have been checked.
         def credentials(account):
             encrypted = Path(local["secret_dir"]) / (account + ".box")
-            value = open_credentials(key, encrypted.read_bytes())
+            sealed = encrypted.read_bytes()
+            if sealed.startswith(b"GateByKey/Transit/1\n"):
+                from .openbao import open_box
+                sealed = open_box(account, sealed)
+            value = open_credentials(key, sealed)
             require(value["account"] == account and value["project"] == config["project"])
             check_box(local["accounts"][account], value)
             return value["credentials"]

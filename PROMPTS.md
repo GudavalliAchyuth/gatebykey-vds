@@ -1,6 +1,6 @@
 # GateByKey prompts
 
-[English](#en) · [Русский](#ru) · [Español](#es) · [Setup guide](FREE.md)
+[English](#en) · [Русский](#ru) · [Español](#es) · [All languages](docs/prompts/README.md) · [Setup guide](FREE.md)
 
 ## EN
 
