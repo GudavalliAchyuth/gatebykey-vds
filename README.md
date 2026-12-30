@@ -149,7 +149,7 @@ The tests use disposable identities and simulated providers. `--plan` prints the
 
 ## What happens when a payment times out?
 
-Suppose your app may create ten checkout links, with a €20 limit per order and a €30 total. These four fields in a [payment policy](gate_connector/stripe.example.json) express the limits in cents.
+Suppose your app may create ten checkout links, with a €20 limit per order and a €30 total. The [Stripe example](gate_connector/stripe.example.json) sets a €100 lifetime limit. In a disposable copy, change only `max_total_minor.EUR` from `10000` to `3000`. The relevant fields are now:
 
 ```json
 {
@@ -165,6 +165,52 @@ Suppose your app may create ten checkout links, with a €20 limit per order and
 | Order A for €19.90, provider response lost | Records `unknown` and keeps the reservation | €10.10 |
 | Same order, same ID | Returns `duplicate_unknown` without another provider call | €10.10 |
 | Order B for €19.90 | Rejects it before sending because it exceeds the total | €10.10 |
+
+<details>
+<summary>Reproduce the reservation offline</summary>
+
+From the repository root with the connector dependencies installed, run this in Python.
+It validates an in-memory policy with a temporary signer and exercises the local journal directly.
+Stopping after reservation simulates losing the response. No provider is contacted.
+
+```python
+import json
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from nacl.signing import SigningKey
+from gate_connector import executor
+from gate_connector.local_policy import check_profile
+
+policy = json.loads(Path("gate_connector/stripe.example.json").read_text())
+policy["max_total_minor"]["EUR"] = 3000
+policy["signer"] = SigningKey.generate().verify_key.encode().hex()
+check_profile(policy)
+
+with TemporaryDirectory() as folder:
+    path = Path(folder) / "journal.db"
+    executor.initialize(path)
+    with closing(sqlite3.connect(path)) as db:
+        order = {"amount_minor": 1990, "currency": "EUR"}
+        for request_id in ("order-A", "order-A", "order-B"):
+            job = dict(id=request_id, account="example", operation=policy["operation"])
+            status = executor._reserve(db, job, policy["max_calls"], order,
+                                       policy["max_total_minor"])
+            used, = db.execute("SELECT SUM(amount_minor) FROM operations").fetchone()
+            print(request_id, status or "reserved", 3000 - used)
+```
+
+The last column is the remaining balance in cents. The second request reuses the first ID.
+
+```text
+order-A reserved 1010
+order-A duplicate_unknown 1010
+order-B quota_exhausted 1010
+```
+
+</details>
 
 The budget counts **attempted checkout value** for the lifetime of the local grant. Creating a link does not confirm payment. A new ID means a new operation. [Reconcile an uncertain result](OPERATIONS.md#grants-orders-and-reconciliation) against provider records before authorizing a replacement.
 
