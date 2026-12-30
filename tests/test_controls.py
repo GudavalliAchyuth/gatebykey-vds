@@ -78,6 +78,36 @@ class Controls(unittest.TestCase):
             with self.subTest(setting=setting), self.assertRaises(ValueError):
                 check_profile({**policy, **setting})
 
+    def test_separate_account_allowances_on_one_node(self):
+        other = str(uuid4())
+        signer = node.SigningKey.generate()
+        credential = uuid4().hex
+        policy = dict(self.policy, signer=signer.verify_key.encode().hex())
+        (self.home / (other + ".policy.json")).write_bytes(secure.encode(policy))
+        (self.home / (other + ".box")).write_bytes(secure.seal(self.public, dict(
+            account=other, project=self.route["project"], credentials={"api_key": credential})))
+        cfg = node.base_config(self.home)
+
+        def status(account, key):
+            with patch.object(self, "account", account), patch.object(self, "signer", key):
+                packet = self.fixture()
+            reply = node.deliver(packet, cfg, self.node_key)
+            return secure.verify(self.public, "reply", reply)["result"]["status"]
+
+        self.assertEqual(status(self.account, self.signer), "completed")
+        self.assertEqual(status(self.account, self.signer), "quota_exhausted")
+        self.assertEqual(status(other, self.signer), "denied")
+        self.send.assert_called_once()
+        self.assertEqual(status(other, signer), "completed")
+        self.assertEqual([call.args[3]["api_key"] for call in self.send.call_args_list],
+                         [self.credential, credential])
+
+        # Each delivery opens the same on-disk journal with a fresh request ID.
+        cfg = node.base_config(self.home)
+        self.assertEqual(status(self.account, self.signer), "quota_exhausted")
+        self.assertEqual(status(other, signer), "quota_exhausted")
+        self.assertEqual(self.send.call_count, 2)
+
     def test_network_destinations(self):
         pins = dict(dns=["192.0.2.1"], https=["192.0.2.2", "2001:db8::1"])
         rules = render(pins)
