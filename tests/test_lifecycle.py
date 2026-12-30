@@ -107,6 +107,21 @@ class Lifecycle(unittest.TestCase):
             self.receipt(outcome="not-created")
             self.assertEqual(reserve("order2"), "quota_exhausted")
 
+    def test_budgets_are_separate_for_each_currency(self):
+        def reserve(ref, amount, currency):
+            with closing(sqlite3.connect(self.db)) as db:
+                return executor._reserve(db, dict(self.job, id=ref), 10,
+                                         dict(amount_minor=amount, currency=currency),
+                                         {"EUR": 2000, "USD": 1000})
+        self.assertIsNone(reserve("eur-full", 2000, "EUR"))
+        self.assertEqual(reserve("eur-over", 1, "EUR"), "quota_exhausted")
+        self.assertIsNone(reserve("usd-full", 1000, "USD"))
+        with closing(sqlite3.connect(self.db)) as db:
+            attempts = db.execute("SELECT id FROM attempts ORDER BY id").fetchall()
+            orders = db.execute("SELECT id, amount_minor, currency FROM operations ORDER BY id").fetchall()
+        self.assertEqual(attempts, [("eur-full",), ("usd-full",)])
+        self.assertEqual(orders, [("eur-full", 2000, "EUR"), ("usd-full", 1000, "USD")])
+
     def test_unavailable_and_unknown_have_distinct_events(self):
         from unittest.mock import patch
         raw = json.dumps(self.job)
