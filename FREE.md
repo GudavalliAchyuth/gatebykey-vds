@@ -4,7 +4,7 @@ Use this path for a Python application that calls OpenAI text chat with one lite
 
 ## Prompts for Claude Code or another coding agent
 
-Choose a prompt in [English](PROMPTS.md#en) or [Russian](PROMPTS.md#ru) and run it from your stopped development checkout.
+Choose a prompt in [English](PROMPTS.md#en), [Russian](PROMPTS.md#ru) or [Spanish](PROMPTS.md#es) and run it from your stopped development checkout.
 
 | Your situation | English | Русский | OpenAI calls during setup |
 | --- | --- | --- | --- |
