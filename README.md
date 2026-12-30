@@ -6,6 +6,7 @@
 
 <p align="center">
   <a href="examples/agent-policy/README.md"><strong>Run the offline MCP demo →</strong></a> &nbsp; · &nbsp;
+  <a href="integrations/mcp/README.md">Connect an agent</a> &nbsp; · &nbsp;
   <a href="https://gatebykey.com/#llm-demo">Try encrypted chat</a> &nbsp; · &nbsp;
   <a href="https://gatebykey.com/#demo">Try a checkout</a> &nbsp; · &nbsp;
   <a href="INSTALL.md">Install</a> &nbsp; · &nbsp;
@@ -23,6 +24,12 @@
 ![An unapproved model is denied. One approved request succeeds. The next hits the quota. Only one simulated provider call occurs.](examples/agent-policy/demo.gif)
 
 [Reproduce these results with MCP or the LangChain tool adapter](examples/agent-policy/README.md). The example runs the node's real policy checks using synthetic signed requests and a mock provider. No account or VDS is required.
+
+## Connect your agent
+
+The [application-side MCP bridge](integrations/mcp/README.md) exposes one tool, <code>gatebykey_chat(prompt)</code>. Choose a model and output limit locally. Your VDS checks the signed request against its own policy before using the provider key. The bridge uses the application SDK from the dashboard. It runs on your application host and opens no network listener.
+
+[Claude Code](integrations/mcp/README.md#claude-code) · [Codex](integrations/mcp/README.md#codex) · [OpenClaw](integrations/mcp/README.md#openclaw) · [MCP checks](https://github.com/anshin000/gatebykey-vds/actions/workflows/mcp.yml)
 
 ## How a request reaches the provider
 

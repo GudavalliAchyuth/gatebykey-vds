@@ -58,3 +58,10 @@
 !/examples/agent-policy/README.md
 !/examples/agent-policy/policy_demo.py
 !/examples/agent-policy/demo.gif
+!/.github/workflows/mcp.yml
+!/integrations/
+!/integrations/mcp/
+!/integrations/mcp/server.py
+!/integrations/mcp/README.md
+!/integrations/mcp/test_server.py
+!/integrations/mcp/requirements.txt
