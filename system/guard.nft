@@ -1,0 +1,19 @@
+# On a dedicated node. Do not flush any existing tables.
+table inet gbk_node {
+    chain ingress {
+        type filter hook input priority filter; policy drop;
+        iifname "lo" accept
+        ct state invalid drop
+        ct state established,related accept
+        # IPv6 link-local control traffic for neighbor and router discovery.
+        ip6 hoplimit 255 icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-advert } accept
+    }
+    chain forwarding {
+        type filter hook forward priority filter; policy drop;
+    }
+    chain node_egress {
+        type filter hook output priority filter; policy accept;
+        # DESTINATIONS
+        meta skuid "gatebykey" drop
+    }
+}

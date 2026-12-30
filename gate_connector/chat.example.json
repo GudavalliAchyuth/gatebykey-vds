@@ -1,0 +1,9 @@
+{
+  "operation": "chat",
+  "origin": "https://api.openai.com",
+  "models": [
+    "replace-with-provider-model"
+  ],
+  "max_calls": 20,
+  "max_tokens": 128
+}

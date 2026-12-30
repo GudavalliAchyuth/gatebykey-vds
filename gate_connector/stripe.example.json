@@ -1,0 +1,14 @@
+{
+  "operation": "stripe.checkout",
+  "origin": "https://api.stripe.com",
+  "checkout_origin": "https://checkout.stripe.com",
+  "currencies": [
+    "EUR"
+  ],
+  "max_calls": 10,
+  "max_amount_minor": 2000,
+  "max_total_minor": {"EUR": 10000},
+  "success_url": "https://shop.example/ok",
+  "cancel_url": "https://shop.example/cancel",
+  "callback_url": ""
+}

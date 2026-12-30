@@ -1,0 +1,14 @@
+{
+  "operation": "betatransfer.checkout",
+  "origin": "https://replace-with-approved-api.example",
+  "checkout_origin": "https://replace-with-approved-checkout.example",
+  "currencies": [
+    "EUR"
+  ],
+  "max_calls": 10,
+  "max_amount_minor": 2000,
+  "max_total_minor": {"EUR": 10000},
+  "success_url": "https://shop.example/ok",
+  "cancel_url": "https://shop.example/cancel",
+  "callback_url": "https://pay.example/webhook"
+}

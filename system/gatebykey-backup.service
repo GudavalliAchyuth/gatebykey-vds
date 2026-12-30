@@ -1,0 +1,9 @@
+[Unit]
+Description=GateByKey encrypted checkpoint to a separately mounted backup volume
+RequiresMountsFor=/mnt/gatebykey-backup
+After=gatebykey-guard.service
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/bin/python3 -IB /opt/gatebykey/maintenance.py scheduled-backup
+TimeoutStartSec=30min

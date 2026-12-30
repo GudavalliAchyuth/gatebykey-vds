@@ -1,0 +1,28 @@
+# Trust and recovery
+
+Use a dedicated server. Review the installer and source through a trusted channel. Keep system updates, DNS, clock synchronization and the provider recovery console under your control.
+
+* **At rest.** Each credential file is encrypted to the node. The same server holds the node key. This is file-based storage. A privileged VDS or hypervisor operator can access live secrets. Keep private state and backups out of version control.
+* **At the relay.** Chat content is encrypted between the application and node. The relay sees request metadata and can delay or interrupt service. The provider handles the prompt. Checkout order fields are visible to the gateway. A checkout URL alone is insufficient to confirm payment.
+* **Policy.** Approve provider origins independently. Never accept arbitrary endpoint URLs from a caller. The local quota counts reserved attempts. Check actual spending with your provider. Keep the SQLite journal across restarts and reconcile uncertain orders before retrying.
+* **Network.** The connector initiates connections. The [firewall](system/guard.nft) allows loopback, replies and IPv6 neighbor/router discovery. Outbound rules allow only explicitly configured IPs on DNS and HTTPS ports for the service UID. A shared IP can serve multiple tenants, and a local DNS resolver can itself contact other servers. Approved DNS names can refresh every five minutes. Manual pins need operator updates. A delayed or failed DNS lookup can interrupt service. Rules become active only at lockdown. The installation and initial pairing happen before then. Ensure other firewall managers cannot clear the table. The configuration assumes a dedicated machine with static addressing.
+* **Service isolation.** Inspect the [unit](system/gatebykey.service) and verify the host supports its sandbox settings. See the [Debian service execution manual](https://manpages.debian.org/trixie/systemd/systemd.exec.5.en.html) and the [nftables manual](https://manpages.debian.org/trixie/nftables/nft.8.en.html).
+
+## What reviewers can verify
+
+* [Node operations](gate_connector/node.py) accept only the fixed GateByKey origin for pairing, polling and completion. A relay profile does not install permissions. Provision grants using the local console.
+* [Local validation](gate_connector/local_policy.py) runs before the secret prompt and when grants are loaded. The public application signing key and approved provider origin must arrive through trusted channels. Verify the node public key independently on the application side.
+* [Signed operations](gate_connector/secure.py) bind the approved request to its project, account and node. [Executor](gate_connector/executor.py) reserves an attempt before sending. Signed checkout orders and chat use different formats. BetaTransfer requires its provider-specific authentication format, including a token in the outbound URL. Do not record URLs at TLS termination or in debug logs. Response filtering checks literal credential matches as an additional safeguard. Do not rely on it to detect arbitrary transformations by a provider.
+* The service can read the credentials it uses. Filesystem isolation reduces its ability to change persistent identity and grants. It cannot stop code already controlling an authorized process from using its access. Protect the application, the VDS, the host operator account and backups separately.
+* A previously authorized application can consume the remaining allowed quota if compromised. Use independent provider-side limits, separate credentials per project and independent alerts. Stop the node before revoking a local grant. A running request may already have reached the provider.
+* The Python and namespace tests cover specific behavior using synthetic data. They cannot establish the behavior of a remote service, guarantee the integrity of a distribution channel or prove security against a hostile hypervisor.
+
+## Recovery
+
+See the [operations guide](OPERATIONS.md) for verified updates, encrypted backups and the restore hold. Treat access to the recovery key plus archive as full access to the node at that point in time. Keep them separately. An old journal cannot rule out transactions that occurred later.
+
+Keep console access. Stop the node with `systemctl stop gatebykey` before local revocation. From `/opt/gatebykey` run `runuser -u gatebykey -- /usr/bin/python3 -EsB -m gate_connector.selfhost revoke ACCOUNT_UUID`. Revoke the grant in your project and rotate affected provider credentials. Preserve the journal. Recover a compromised server from a trusted image.
+
+If you must restore management access, use the independent console and establish a separate upstream firewall allowing only your management address first. Disable the node and guard with `systemctl disable --now gatebykey-watch.timer gatebykey gatebykey-guard`. The table stays active until reboot or explicit removal via `nft delete table inet gbk_node`. Restore only the management service you previously used after verifying its authentication and the upstream filter. Never flush unrelated firewall tables.
+
+Use **Security → Report a vulnerability** if the repository has private reporting enabled ([GitHub instructions](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability)). Otherwise report privately to the operator who supplied the deployment. Include the version and steps using synthetic data. Omit real credentials, packets, orders and logs from public reports.

@@ -1,0 +1,7 @@
+[Unit]
+Description=GateByKey firewall integrity and DNS drift check
+After=network-online.target gatebykey-guard.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -IB /opt/gatebykey/netcheck.py watch
+TimeoutStartSec=60

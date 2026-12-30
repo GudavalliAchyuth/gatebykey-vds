@@ -1,0 +1,127 @@
+"""Outbound HTTPS execution. No arbitrary URL, headers, redirects, proxy or retries."""
+
+import hashlib
+import http.client
+import json
+import sqlite3
+import ssl
+import time
+from contextlib import closing
+from pathlib import Path
+from urllib.parse import quote_plus
+
+from . import ledger
+from .diagnostics import event
+from .policy import ID, decode, origin, project_response, require, validate
+from .signing import betatransfer_sign
+
+
+def initialize(path):
+    # Explicit initialization keeps a lost state volume from silently resetting quotas.
+    path = Path(path)
+    path.touch(mode=0o600, exist_ok=False)
+    with closing(sqlite3.connect(path)) as db:
+        db.execute("""CREATE TABLE attempts (
+            id TEXT PRIMARY KEY, digest TEXT NOT NULL, account TEXT NOT NULL, status TEXT NOT NULL
+        )""")
+
+
+def _reserve(db, job, limit, order, budgets=None):
+    # Independent VDS delivery journal. Gate's application-level idempotency is upstream.
+    stable = {k: v for k, v in job.items() if k != "expires_at"}
+    digest = hashlib.sha256(json.dumps(stable, sort_keys=True).encode()).hexdigest()
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT digest, status FROM attempts WHERE id=?", (job["id"],)).fetchone()
+        if row:
+            return "conflict" if row[0] != digest else "duplicate_" + row[1]
+        used = db.execute("SELECT COUNT(*) FROM attempts WHERE account=?", (job["account"],)).fetchone()[0]
+        if used >= limit:
+            return "quota_exhausted"
+        if budgets is not None:
+            ledger.tables(db)
+            rows = db.execute("""SELECT o.amount_minor, o.currency FROM attempts a
+                               LEFT JOIN operations o ON a.id=o.id WHERE a.account=?""", (job["account"],))
+            reserved = 0
+            for amount, currency in rows:
+                if amount is None or currency is None:
+                    event("budget_missing_history")
+                    return "quota_exhausted"
+                if currency == order["currency"]:
+                    reserved += amount
+            if reserved + order["amount_minor"] > budgets[order["currency"]]:
+                event("budget_exhausted")
+                return "quota_exhausted"
+        # Remains uncertain if we crash at any point before recording the outcome.
+        db.execute("INSERT INTO attempts VALUES (?, ?, ?, 'unknown')", (job["id"], digest, job["account"]))
+        ledger.record(db, job, order)
+    return None
+
+
+def _send(job, profile, fields, credentials, ca_file):
+    target = origin(profile["origin"])
+    context = ssl.create_default_context(cafile=ca_file)
+    key = credentials["api_key"]
+    require(type(key) is str and key.isascii() and len(key) >= 12 and key.isprintable())
+    forbidden = [key]
+    path, body = job["path"], job["body"].encode("utf-8")
+    headers = {"Content-Type": job["content_type"], "Accept": "application/json"}
+    if job["operation"] == "betatransfer.checkout":
+        secret = credentials["api_secret"]
+        require(type(secret) is str and len(secret) >= 12)
+        sign = betatransfer_sign(fields, list(fields), secret)
+        path += "?token=" + quote_plus(key)
+        body += b"&sign=" + sign.encode("ascii")
+        forbidden.extend([secret, sign, quote_plus(key)])
+    else:
+        headers["Authorization"] = "Bearer " + key
+        if job["operation"] == "stripe.checkout":
+            headers["Idempotency-Key"] = job["id"]
+
+    with closing(http.client.HTTPSConnection(target.hostname, target.port, context=context, timeout=10)) as conn:
+        conn.connect()
+        require(time.time() < job["expires_at"])
+        conn.request("POST", path, body, headers)
+        with conn.getresponse() as response:
+            require(200 <= response.status < 300)
+            raw = response.read(262_145)
+            require(len(raw) <= 262_144)
+    result = project_response(job["operation"], decode(raw.decode("utf-8")), profile)
+    output = json.dumps(result, ensure_ascii=False)
+    if any(json.dumps(value, ensure_ascii=False)[1:-1] in output for value in forbidden):
+        event("provider_response_filtered")
+        raise ValueError("Unsafe provider response")
+    return result
+
+
+def execute(raw, config, state_path, *, credential_reader):
+    """Return only protocol status and allowlisted results. Never serialize an exception."""
+    reply = {"status": "denied"}
+    try:
+        job = decode(raw)
+        if isinstance(job.get("id"), str) and ID.fullmatch(job["id"]):
+            reply["id"] = job["id"]
+        profile, fields = validate(job, config)
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        return reply
+    reason = "credential_unavailable"
+    try:
+        reply["status"] = "unavailable"
+        credentials = credential_reader(job["account"])
+        reason = "journal_unavailable"
+        with closing(sqlite3.connect(Path(state_path).resolve().as_uri() + "?mode=rw", uri=True)) as db:
+            status = _reserve(db, job, profile["max_calls"], config.get("orders", {}).get(job["id"], {}),
+                              profile.get("max_total_minor"))
+            if status:
+                return {**reply, "status": status}
+            reply["status"] = "unknown"
+            reason = "provider_result_unknown"
+            result = _send(job, profile, fields, credentials, config.get("provider_ca"))
+            reason = "journal_commit_unknown"
+            with db:
+                db.execute("UPDATE attempts SET status='completed' WHERE id=?", (job["id"],))
+            return {**reply, "status": "completed", "result": result}
+    except Exception:
+        event(reason)
+        # Even transport errors can include the full BetaTransfer URL with its token.
+        return reply

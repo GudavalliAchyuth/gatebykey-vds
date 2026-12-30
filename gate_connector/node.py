@@ -1,0 +1,141 @@
+import getpass
+import socket
+import ssl
+from urllib.error import URLError, HTTPError
+from http.client import HTTPException
+from .diagnostics import event
+import warnings
+import os
+import sqlite3
+from contextlib import closing
+import sys
+import time
+from pathlib import Path
+from uuid import UUID
+from urllib.request import build_opener, HTTPRedirectHandler, ProxyHandler, Request
+
+from nacl.signing import SigningKey, VerifyKey
+
+from .executor import initialize
+from .policy import decode, require
+from .secure import encode, seal, sign, verify, execute_signed, digest
+from .local_policy import check_profile
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+class RelayFailure(Exception):
+    """Only these transport failures qualify for automatic polling backoff."""
+
+
+def call(base, action, packet):
+    require(base == "https://gatebykey.com")
+    require(action in ("join", "pull", "complete"))
+    headers = {"Content-Type": "application/json"}
+    req = Request(base + "/relay/" + action + "/", data=encode(packet), headers=headers)
+    try:
+        with build_opener(ProxyHandler({}), NoRedirect()).open(req, timeout=15) as result:
+            raw = result.read(98305)
+    except HTTPError as exc:
+        if exc.code in (408, 425, 429) or 500 <= exc.code < 600:
+            raise RelayFailure("relay_busy") from None
+        event("relay_refused", http_status=exc.code)
+        raise ValueError("Check enrollment and grant") from None
+    except (OSError, HTTPException) as exc:
+        err = exc.reason if isinstance(exc, URLError) else exc
+        if isinstance(err, ssl.SSLCertVerificationError):
+            event("relay_certificate_invalid")
+            raise ValueError("Untrusted relay certificate") from None
+        reason = "relay_dns" if isinstance(err, socket.gaierror) else "relay_connection"
+        raise RelayFailure(reason) from None
+    require(len(raw) <= 98304)
+    return decode(raw.decode())
+
+
+def write(path, data):
+    with path.open("xb") as file:
+        file.write(data)
+        file.flush()
+        os.fsync(file.fileno())
+
+
+def hidden(prompt):
+    if not sys.stdin.isatty():
+        raise ValueError("A private terminal is required")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
+        value = getpass.getpass(prompt + ": ")
+    require(value and value.isprintable())
+    return value
+
+
+def private(path):
+    if os.name == "posix":
+        require(not path.stat().st_mode & 0o077 and path.stat().st_uid == os.getuid())
+    return SigningKey(path.read_bytes())
+
+
+def identity(home, name):
+    key = SigningKey.generate()
+    write(home / name, key.encode())
+    print("Public Ed25519:", key.verify_key.encode().hex())
+
+
+def base_config(home):
+    config = decode((home / "node.json").read_text())
+    require(set(config) == {"tenant", "project", "node", "url"})
+    require(config["url"] == "https://gatebykey.com")
+    config.update(state=str(home / "runtime" / "journal.db"), secret_dir=str(home), accounts={})
+    for path in home.glob("*.policy.json"):
+        account = str(UUID(path.name.split(".")[0]))
+        require(path.name == account + ".policy.json")
+        profile = decode(path.read_text(encoding="utf-8"))
+        check_profile(profile)
+        config["accounts"][account] = profile
+    return config
+
+
+def deliver(packet, config, key):
+    """Replay the same signed reply after a lost ACK. Never replay a provider call."""
+    require(type(packet) is dict and type(packet.get("job")) is dict)
+    if packet["job"]["account"] not in config["accounts"]:
+        # A revoked grant must never read cached replies.
+        return execute_signed(packet, config, key)
+    from .secure import open_credentials
+    with closing(sqlite3.connect(Path(config["state"]).resolve().as_uri() + "?mode=rw", uri=True)) as db:
+        fingerprint = digest(packet)
+        with db:
+            db.execute("CREATE TABLE IF NOT EXISTS replies (fingerprint TEXT PRIMARY KEY, expires INTEGER, sealed BLOB)")
+            db.execute("DELETE FROM replies WHERE expires<=?", (int(time.time()),))
+            found = db.execute("SELECT sealed FROM replies WHERE fingerprint=?", (fingerprint,)).fetchone()
+        if found:
+            return open_credentials(key, found[0])
+        reply = execute_signed(packet, config, key)
+        if reply["data"]["result"]["status"] == "completed":
+            with db:
+                db.execute("INSERT OR IGNORE INTO replies VALUES (?,?,?)",
+                           (fingerprint, packet["job"]["expires_at"], seal(config["node"], reply)))
+        return reply
+
+
+def tick(home, transport=call):
+    config = base_config(home)
+    key = private(home / "node.key")
+    require(config["node"] == key.verify_key.encode().hex())
+    path = Path(config["state"])
+    require(path.is_file() and config["accounts"])
+    require({p.stem for p in home.glob("*.box")} == set(config["accounts"]))
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        db.execute("SELECT id, digest, account, status FROM attempts LIMIT 0")
+    def post(action, **payload):
+        msg = {"project": config["project"], "counter": time.time_ns(), **payload}
+        return transport(config["url"], action, sign(key, action, msg))
+    response = post("pull")
+    require("profile" not in response or response["profile"] is None)
+    if response.get("packet"):
+        reply = deliver(response["packet"], config, key)
+        post("complete", ref=response["ref"], reply=reply)
+    return bool(response.get("packet"))

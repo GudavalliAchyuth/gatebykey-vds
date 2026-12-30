@@ -1,0 +1,107 @@
+"""Exercise interrupted state transitions on temporary directories, without systemd."""
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+if sys.platform == "linux":
+    from system import maintenance as m
+
+
+@unittest.skipUnless(sys.platform == "linux", "Linux-only maintenance")
+class RestoreTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        home = Path(tmp.name)
+        self.state = home / "state"
+        self.staged = home / "staging"
+        self.hold = home / "hold"
+        for path in (self.state, self.staged):
+            path.mkdir()
+        (self.state / "node.key").write_text("fresh")
+        (self.staged / "node.key").write_text("enrolled")
+        (self.staged / "node.json").write_text("{}")
+        (home / "network.json").write_text("{}")
+        self.hold.write_text("test digest")
+        self.enterContext(patch.multiple(m, STATE=self.state, RESTORING=self.staged, CONF=home,
+                                         HOLD=self.hold, active=lambda unit: False))
+        self.enterContext(patch.object(os, "sync"))
+
+    @staticmethod
+    def exchange(first, second):
+        # The real atomic exchange is exercised on Debian 13.
+        tmp = first.with_suffix(".swap")
+        first.rename(tmp)
+        second.rename(first)
+        tmp.rename(second)
+
+    def test_resume_before_and_after_exchange(self):
+        with patch.object(m, "exchange", side_effect=OSError()), self.assertRaises(OSError):
+            m.finish_restore()
+        self.assertTrue(self.hold.exists())
+        self.assertEqual((self.state / "node.key").read_text(), "fresh")
+        with patch.object(m, "exchange", self.exchange), patch.object(m, "preflight", side_effect=OSError()):
+            with self.assertRaises(OSError):
+                m.finish_restore()
+        self.assertTrue(self.hold.exists())
+        self.assertEqual((self.state / "node.key").read_text(), "enrolled")
+        with patch.object(m, "preflight"):
+            m.finish_restore()
+            m.finish_restore()
+        self.assertFalse(self.staged.exists())
+        self.assertTrue(self.hold.exists())
+
+    def test_never_discard_another_enrollment(self):
+        (self.state / "node.json").write_text("{}")
+        with patch.object(m, "preflight"), self.assertRaises(ValueError):
+            m.finish_restore()
+        self.assertTrue((self.staged / "node.json").exists())
+
+    @unittest.skipUnless(Path("/etc/debian_version").exists() and
+                         Path("/etc/debian_version").read_text().startswith("13"), "Debian 13")
+    def test_native_exchange_and_real_unit_files(self):
+        # Use actual Debian rename-exchange and real file writes in isolated paths.
+        import subprocess
+        import hashlib
+        base = self.state.parent
+        live, new = base / "live", base / "next"
+        units, staged = base / "units", base / "staged"
+        for path in (live, new, units, staged):
+            path.mkdir(mode=0o700)
+        for directory in (live, new):
+            (directory / "VERSION").write_text(directory.name)
+        unit = (Path(__file__).parents[1] / "system/gatebykey.service").read_bytes()
+        (staged / m.SERVICE).write_bytes(unit)
+        (units / m.SERVICE).write_bytes(b"old")
+        journal = self.state / "journal.db"
+        journal.write_bytes(b"preserve")
+        checksum = hashlib.sha256(journal.read_bytes()).digest()
+
+        def run(*cmd):
+            if cmd[0] == "systemctl":
+                self.assertEqual(cmd, ("systemctl", "daemon-reload"))
+                return
+            subprocess.run(cmd, check=True)
+
+        with patch.multiple(m, APP=live, UNITS=units, run=run):
+            m.switch_image(new, staged)
+            self.assertEqual((live / "VERSION").read_text(), "next")
+            self.assertEqual((new / "VERSION").read_text(), "live")
+            self.assertEqual((units / m.SERVICE).read_bytes(), unit)
+            self.assertEqual((units / m.SERVICE).stat().st_mode & 0o777, 0o644)
+            self.assertEqual((units / m.SERVICE).stat().st_uid, os.getuid())
+            m.exchange(new, live)
+            self.assertEqual((live / "VERSION").read_text(), "live")
+        self.assertEqual(hashlib.sha256(journal.read_bytes()).digest(), checksum)
+
+    def test_grant_digest_detects_a_revocation(self):
+        policy, box = self.state / "one.policy.json", self.state / "one.box"
+        policy.write_text("test")
+        box.write_bytes(b"synthetic")
+        approved = m.grant_digest()
+        policy.unlink()
+        box.unlink()
+        self.assertNotEqual(approved, m.grant_digest())

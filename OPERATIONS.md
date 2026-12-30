@@ -1,0 +1,122 @@
+# Operating a dedicated node
+
+Run host commands from a tested recovery console as root. Use protected local storage. Never paste secrets into shell arguments, issue reports or remote logs. Test with synthetic data before enrolling real accounts.
+
+## Verify the release
+
+The release format is a ZIP rooted at `gatebykey-vds/`, plus a detached OpenSSH signature over its exact bytes. Automatic GitHub source archives are not this format. Get the Ed25519 public key and its fingerprint through independent trusted channels. For a self-build, sign the reviewed ZIP on an offline release machine with `ssh-keygen -Y sign -f SIGNING_KEY -n gatebykey-vds release.zip`. Only transfer the public key, ZIP and signature to the VDS. No signing key is bundled.
+
+```sh
+cd /root/release
+umask 077
+ssh-keygen -lf release.pub
+# Stop unless the fingerprint matches the independent record.
+printf 'gatebykey ' > allowed
+cat release.pub >> allowed
+ssh-keygen -Y verify -f allowed -I gatebykey -n gatebykey-vds -s release.zip.sig < release.zip
+```
+
+Stop on failure. Only after successful verification extract into a new directory with `python3 -m zipfile -e release.zip unpacked`. Review the sources. Follow the [installation steps](README.md) and pin the trusted key with `install -m644 /root/release/release.pub /etc/gatebykey/release.pub` after installation. Keep all release inputs root-owned and protected against modification. Never replace the pin using a file from a routine update. Record the version and release digest separately to avoid unintended downgrades. Signing authenticates bytes, not release freshness.
+
+## Network and alerts
+
+The application IP or CIDR in the gateway controls who may submit. The VDS has a separate outbound policy. It polls GateByKey over HTTPS and contacts an approved provider directly. Neither the relay nor a checkout URL can add an allowed destination. The firewall restricts the service UID to resolver IPs and HTTPS addresses. Other host users have their own permissions. Shared IPs may serve unrelated names. Application origin and TLS verification still apply.
+
+At boot the guard compares the on-disk rules to the cached plan before loading them and checks live rules immediately afterwards. A mismatch before loading triggers a restrictive fallback and a failed service. Review the error at the console. After correcting the root configuration and reapplying the approved plan, reboot from the console to retest the boot path. If local files are untrustworthy, rebuild instead.
+
+Only explicitly listed `https_hosts` that match the gateway or active grants are resolved for automatic updates. Dynamic addresses must be public unicast. Unused approved hosts emit `GBK_DYNAMIC_HOST_NO_GRANT` and grant no network access. For manual pins, all current answers must already be approved. A timer checks about every five minutes. New addresses may be blocked until refresh. Resolution failure retains the previous table. Remove stale manual pins yourself. Check the DNS resolver, compare answers with your approved endpoints and run `bash /opt/gatebykey/setup.sh --network` after editing configuration. Do this before switching to a new provider. Startup, live verification and refresh share an exclusive network lock. External firewall managers must remain disabled. If a persistence step fails, the updater attempts to restore the prior approved files and rules (`GBK_NETWORK_ROLLED_BACK`). On `GBK_NETWORK_RECOVERY_REQUIRED` or abrupt power loss compare the root configuration with the independent record, reapply `--network`, verify the table and restore service from the console. The timer never approves changes to an already cached operator configuration on its own.
+
+A recent `runtime/ready` timestamp indicates the last successful poll. It is cleared on polling failure, service stop and restart. Alarm on a failed or inactive unit, repeated service starts or a marker more than 60 seconds old. Alarm on a missing marker even with an active unit after the initial startup window. Check the journal and queue independently. A poll cannot demonstrate that a provider will accept a future operation. If `GBK_ISOLATED_CHECK_UNAVAILABLE` appears, check support for network namespaces and nftables on your dedicated VM.
+
+Monitor these commands through your console or existing monitoring system. The package does not send notifications.
+
+```sh
+systemctl status gatebykey gatebykey-guard gatebykey-watch.timer
+journalctl -u gatebykey -u gatebykey-watch.service --since today
+python3 -IB /opt/gatebykey/netcheck.py verify
+```
+
+* `GBK_FIREWALL_DRIFT` stops the connector when the periodic check detects mismatched live rules. Verify the root-owned config and investigate other firewall managers. Reapply the approved plan, verify it, then restart the connector. Monitoring is periodic and cannot protect against root.
+* `GBK_NETWORK_CHECK_FAILED` needs a resolver, address and local grant review. Inspect failed timer runs even if the connector still works.
+* `relay_connection`, `relay_dns` and `relay_busy` retry polling with a bounded delay of 3–60 seconds. A refused enrollment, certificate failure or local configuration error requires operator review. Check ownership and paired files. Never disable TLS verification.
+* `credential_unavailable` occurs before reservation. `provider_result_unknown` and `journal_commit_unknown` require reconciliation. On journal errors stop processing and recover the original journal. Never create an empty one for an existing identity.
+
+## Grants, orders and reconciliation
+
+Define a console helper for the commands below.
+
+```sh
+node_admin() {
+    (cd /opt/gatebykey && runuser -u gatebykey -- /usr/bin/python3 -EsB -m gate_connector.selfhost "$@")
+}
+node_admin pending
+node_admin pending --history
+```
+
+Stop the service before changing grants. Revoke in the project, run `node_admin revoke ACCOUNT_UUID` and rotate the old provider credential. Re-authorize with `trust` as in the README. Check both local grant files, run `node_admin check`, reapply network approval and start the service. When the last grant is removed, leave it stopped. Clean up obsolete manual addresses. A request already in flight may have reached the provider. Reissuing the same account UUID retains all attempts and quota consumption. A different UUID starts a distinct quota. Back up after changes. If a revoke is interrupted, keep the service stopped and repeat it for the same ID. It removes any remaining half of a grant. A missing file emits an event.
+
+The preflight check accepts SQLite user_version 0 with the original attempts table and the known additive tables. Unknown versions, incompatible columns and unexpected statuses block activation. Preserve the journal and use a compatible release rather than resetting it. A failure to commit a provider result retains the original uncertain reservation. Reconciliation cannot reconstruct missing historical amounts.
+
+The optional payment field `"max_total_minor": {"EUR": 10000}` caps the lifetime value of attempted checkouts per account and currency. Provide an integer limit for each allowed currency. Every reservation counts, including uncertain or reconciled outcomes. This bounds requests, not actual spending or settled revenue. Keep independent provider limits. Legacy grants without this field retain their per-order and count limits. Missing legacy order amounts block new reservations when the cumulative limit is enabled. Reconcile history and issue a new, conservatively budgeted grant in that case. Remove unsupported fields before reverting to older code.
+
+Stripe takes an integer in the currency's minor unit. Leave its callback field empty. BetaTransfer requires an HTTPS callback and this adapter accepts only the two-decimal currencies in [local_policy.py](gate_connector/local_policy.py). Confirm your merchant contract, precision and test environment before use. Validate webhooks independently in the payment system. A created checkout link does not establish payment.
+
+Keep one immutable ID per intended operation. After a lost acknowledgement the node can return the same cached successful reply for the identical packet before expiry. The permanent reservation prevents a repeat provider call even after the cache expires. A different ID is a new operation. Freeze retries when an outcome is uncertain. Look up the original order in the payment system and the provider's records. Never assume a timeout means failure. For chat, review provider usage. Keep evidence outside the journal. Record a conclusion only if verified.
+
+```sh
+node_admin reconcile ACCOUNT_UUID JOB_ID confirmed --evidence /path/to/private-proof --verified
+```
+
+Use a nonempty file readable by the service account, up to 1 MiB. Only a digest is stored. `confirmed` means the requested operation occurred. `not-created` requires affirmative evidence of absence. Neither resets quota or permits reusing the ID. Unknown historical entries without order metadata require manual verification. For a new operation, require fresh application approval after reconciliation.
+
+For optional automated import, provision a separate independent verifier. Install its 64-character hex Ed25519 public key as root-owned `/etc/gatebykey/reconciliation.pub` (0644). Pin it separately after restore. The verifier must check the actual provider record and sign an offline payment reconciliation using the `reconciliation` scope. See [ledger.automatic](gate_connector/ledger.py) for exact fields and [tests](tests/test_lifecycle.py) for examples. The operator can use `node_admin apply-receipt FILE` or atomically place a service-readable file (up to 8192 bytes) in `/var/lib/gatebykey/runtime/receipts/` with the extension `.json`. A successful import consumes the file. Inspect `.rejected` locally. No inbound port is required. Without that pin, automatic import is disabled. Neither the application key nor the node key is accepted for reconciliation. This node ships no receipt producer or automatic provider lookup.
+
+## Backup and update
+
+Pause new submissions and drain the queue first. Do not edit grants concurrently. Reconcile outstanding receipts. Generate an age identity offline and keep it separate from the VDS and encrypted archives. Install **only its public recipient** in `/root/recovery.pub`. Store the backup and its authenticated SHA-256 record independently off the node. Test decryption and restore before relying on the backup.
+
+```sh
+maintenance() {
+    /usr/bin/python3 -IB /opt/gatebykey/maintenance.py "$@"
+}
+recipient=$(cat /root/recovery.pub)
+maintenance grant-digest
+maintenance backup --recipient "$recipient" --backup /root/checkpoint.age
+maintenance upgrade /root/release/release.zip --recipient "$recipient" --backup /root/pre-update.age
+maintenance rollback --recipient "$recipient" --backup /root/pre-rollback.age
+```
+
+Record the last line from `maintenance grant-digest` independently after enrollment and every grant change, including revocation. Protect this record against rollback and keep it outside the backup. It covers the exact policy and sealed files. A re-encrypted credential changes this value. Never derive the expected digest from the restored archive. If you have no trustworthy current record, keep the restore isolated and re-enroll a new identity with fresh credentials instead.
+
+These are separate operations. Choose a new path every time. Backup briefly stops the connector and encrypts the node key, enrollment, policies, sealed credentials, journal and network configuration. It excludes the OS, signing pin, systemd overrides and external monitoring. Keep a separate trusted build. Maintain enough free disk for the backup and both code versions. Rehearse restore regularly and after material changes.
+
+For opt-in scheduled backups, mount a separate, encrypted-at-rest backup destination at `/mnt/gatebykey-backup` (root-owned, 0700). Copy the public age recipient to `/etc/gatebykey/backup.recipient` as root. Test `systemctl start gatebykey-backup.service` and verify decryption on a separate system. Enable with `systemctl enable --now gatebykey-backup.timer`. It runs around 03:20 UTC daily, including missed runs. This briefly stops a running service. Backup and update take the same exclusive maintenance lock. A concurrent operation fails with `GBK_MAINTENANCE_BUSY`. If restarting a previously running node does not produce a successful poll, the backup job reports `GBK_BACKUP_RESTART_FAILED`. Investigate and restore availability even when an archive was written. Choose a maintenance window, pause submission externally and monitor `journalctl -u gatebykey-backup.service` and backup freshness. Protect independent digests, storage retention and immutable off-site copies separately. Missing mounts, pending receipts or maintenance conflicts fail the backup. A writable mount alone cannot protect history against a compromised host.
+
+For migration from the original source preview, verify and unpack the new archive first. Ensure Debian packages `age` and `openssh-client` are installed. Pin the verified key and use `python3 -IB /root/release/unpacked/gatebykey-vds/system/maintenance.py upgrade /root/release/release.zip --recipient "$recipient" --backup /root/pre-migration.age` while the old guard and connector are active. Update obsolete policies and DNS pins before migration.
+
+Update verifies the signature, stages the build, saves the previous code and units, and takes a backup. A new node must pass checks and poll successfully. A failed switch attempts to restore the previous version. Verify service status and the firewall after either outcome. Local rollback swaps code only and needs a compatible journal. The original preview lacks the maintenance command and timer, so use the verified external script again after rolling back to that version. A pending update keeps the prior code and units in a root-only directory. A separate digest in `/etc/gatebykey` binds file names, modes and contents to the snapshot before switching. Recovery and local rollback reject altered images and validate the journal before starting. This detects local inconsistency within a trusted host. It cannot authenticate a host after a root compromise. Older rollback images without a digest require a verified release archive. During replacement a systemd condition prevents starting mixed versions. On interruption keep traffic paused. Use the independently verified external script with `recover-update` from the recovery console, then inspect the service, guard and timers. Recovery repeats the prior image installation without replacing the journal. If the recovery image cannot be trusted, recover from trusted media.
+
+## Restore to a clean VDS
+
+Fence the old node first. Stop submissions. Use a fresh independent Debian 13 installation and the same verified release or a tested compatible build. Run `--install` without pairing or enabling the guard. Use an isolated console with temporary protected access to the recovery identity (root, mode 0600). Retrieve the expected archive digest and node public key from independent records.
+
+```sh
+maintenance restore /root/checkpoint.age --identity /run/recovery-key --sha256 EXPECTED_DIGEST
+node_admin show
+node_admin pending --history
+```
+
+If interrupted after staging, run `maintenance resume-restore` to complete the atomic directory exchange and validation. This keeps the hold in place. If no staging record exists, inspect the clean target and restart restore from the trusted backup. Check the public identity, locally approved grants, revocations, quotas, payments since the checkpoint and current network settings. A stale copy can re-enable obsolete grants or lose reservations. Keep the node offline if any gap remains. Invalidate old queued jobs and revoke stale permissions before allowing new submissions. Recover the latest consistent state or issue a fresh identity and grants if the original cannot safely resume. Never run two copies with the same identity. A suspected compromise requires credential rotation.
+
+```sh
+maintenance approve-restore --verified-node EXPECTED_NODE_PUBLIC_KEY --grants-sha256 CURRENT_GRANT_DIGEST --reconciled
+```
+
+This command checks identity, compares grants with the independent current digest and records operator acknowledgement by clearing the recovery hold. It cannot verify external provider history. Remove temporary decryption material, pin the release key independently, then repeat network configuration, trial, confirmation and reboot checks in the README. Verify previous order IDs remain reserved using synthetic data on an isolated rehearsal.
+
+## Before using live credentials
+
+- Assign an operator for host patching, the protected console, independent alerts and credential rotation. Keep the public release key and expected identity in independent records.
+- Establish provider-side spending limits, an independently verified payment callback and an incident plan for outstanding orders. Confirm the application cannot replace the reconciliation pin.
+- Check reboot and console access with the final network policy. Exercise an interrupted release and a separate backup restore. Compare every grant against current revocations before resuming.
+- Monitor last successful polling, pending decisions and off-site checkpoint age. Schedule recurring restore exercises and test provider sandbox responses against the deployed client.
