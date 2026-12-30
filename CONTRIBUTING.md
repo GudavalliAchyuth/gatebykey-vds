@@ -4,7 +4,9 @@ The public project covers the dedicated VDS installer, connector and their tests
 
 ## Provider contributions
 
-See [provider records](docs/providers.md) for the offline catalog check. Changes to trusted transports, order validation, secret handling and signing need separate connector review and synthetic request captures. Include at least one denial test that proves there was no provider call.
+Propose a new API destination in **[GateByKey Providers](https://github.com/anshin000/gatebykey-providers)**. You can [request a provider](https://github.com/anshin000/gatebykey-providers/issues/new?template=provider.yml) or [contribute a compatible chat record](https://github.com/anshin000/gatebykey-providers/blob/main/CONTRIBUTING.md). Include links to related issues when a change spans both projects.
+
+Use this repository for the installer, connector and local policies. See [provider records](docs/providers.md#review-a-snapshot) for the offline catalog check. Changes to trusted transports, order validation, secret handling and signing need separate connector review and synthetic request captures. Include at least one denial test that proves there was no provider call.
 
 ## Pick a task
 

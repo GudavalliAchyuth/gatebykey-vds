@@ -6,24 +6,28 @@
 
 <p align="center">
   <a href="PROMPTS.md"><strong>Copy a prompt · Промпты</strong></a> &nbsp; · &nbsp;
-  <a href="examples/agent-policy/README.md"><strong>Run the offline MCP demo →</strong></a> &nbsp; · &nbsp;
-  <a href="integrations/mcp/README.md">Connect an agent</a> &nbsp; · &nbsp;
-  <a href="https://gatebykey.com/#llm-demo">Try encrypted chat</a> &nbsp; · &nbsp;
-  <a href="https://gatebykey.com/#demo">Try a checkout</a> &nbsp; · &nbsp;
-  <a href="OPENBAO.md">Optional OpenBao protection</a> &nbsp; · &nbsp;
+  <a href="examples/agent-policy/README.md">Offline MCP demo</a> &nbsp; · &nbsp;
   <a href="INSTALL.md">Install</a> &nbsp; · &nbsp;
+  <a href="https://github.com/anshin000/gatebykey-providers"><strong>GateByKey Providers →</strong></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/anshin000/gatebykey-vds/actions/workflows/debian.yml"><img alt="Check node" src="https://github.com/anshin000/gatebykey-vds/actions/workflows/debian.yml/badge.svg?branch=main"></a> &nbsp;
+  <a href="https://github.com/anshin000/gatebykey-vds/actions/workflows/mcp.yml"><img alt="Check MCP" src="https://github.com/anshin000/gatebykey-vds/actions/workflows/mcp.yml/badge.svg?branch=main"></a> &nbsp;
+  <a href="https://github.com/anshin000/gatebykey-vds/releases">Releases</a> ·
+  <a href="LICENSE">Apache 2.0</a> ·
+  <a href="SECURITY.md">Security</a> ·
+  <a href="CONTRIBUTING.md">Contribute</a> ·
   <a href="https://gatebykey.com/">GateByKey.com</a>
 </p>
 
-[![Check node](https://github.com/anshin000/gatebykey-vds/actions/workflows/debian.yml/badge.svg?branch=main)](https://github.com/anshin000/gatebykey-vds/actions/workflows/debian.yml)   ·   [Apache 2.0](LICENSE)   ·   [0.3.0-rc.2](VERSION)   ·   [Security](SECURITY.md)   ·   [Contribute](CONTRIBUTING.md)
-
 **GateByKey VDS** runs on your dedicated Debian 13 server. It polls for signed requests over outbound HTTPS and needs **no inbound port**. You decide which models, payment amounts and destinations each application can use.
 
-> **Release candidate for public review.** Start with synthetic credentials. The browser demos and the local policy demo make no live purchases or model calls.
+**Which repo do I need?** [GateByKey Providers](https://github.com/anshin000/gatebykey-providers) lists the API hosts, paths and protocols. This connector includes a reviewed copy and enforces your local permissions. For example, the [Stripe record](https://github.com/anshin000/gatebykey-providers/blob/main/payments/stripe/provider.json) defines the checkout endpoint. [Your VDS policy](gate_connector/stripe.example.json) sets the amount you allow.
 
-[Choose a provider](docs/providers.md) · [Review the transport policy](gate_connector/provider_catalog.py)
+[Choose a provider](docs/providers.md) · [Request a new provider](https://github.com/anshin000/gatebykey-providers/issues/new?template=provider.yml) · [Connect an agent](integrations/mcp/README.md) · [Optional OpenBao protection](OPENBAO.md)
 
-Use one local grant per account. The same application can call different LLMs and create checkout links without sharing provider credentials across them.
+> **Release candidate for public review.** Start with synthetic credentials. The [encrypted chat](https://gatebykey.com/#llm-demo), [checkout](https://gatebykey.com/#demo) and local policy demos make no live purchases or model calls.
 
 ## Integrate with Claude Code
 
@@ -227,6 +231,7 @@ The budget counts **attempted checkout value** for the lifetime of the local gra
 | --- | --- |
 | Verify an archive and pair a server | [Release verification](OPERATIONS.md#verify-the-release) · [Install and pair](INSTALL.md) |
 | Review the firewall and DNS policy | [Network guide](OPERATIONS.md#network-and-alerts) · [Rules](system/guard.nft) · [Live checks](system/netcheck.py) |
+| Audit a provider | [JSON catalog](https://github.com/anshin000/gatebykey-providers/blob/main/CATALOG.md) · [Bundled snapshot](gate_connector/provider_data.py) · [Transport policy](gate_connector/provider_catalog.py) |
 | Trace a signed request | [Polling](gate_connector/node.py) → [Authorization](gate_connector/secure.py) → [Policy](gate_connector/policy.py) → [Execution](gate_connector/executor.py) |
 | Revoke a grant or investigate a timeout | [Reconciliation guide](OPERATIONS.md#grants-orders-and-reconciliation) · [Journal](gate_connector/ledger.py) |
 | Back up, upgrade or recover a server | [Maintenance](OPERATIONS.md#backup-and-update) · [Restore](OPERATIONS.md#restore-to-a-clean-vds) · [Before live use](OPERATIONS.md#before-using-live-credentials) |

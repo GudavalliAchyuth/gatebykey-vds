@@ -1,16 +1,18 @@
 # Choose a provider on your VDS
 
+[GateByKey Providers](https://github.com/anshin000/gatebykey-providers) maintains the public JSON records for the gateway and the VDS. The table links to the records in the [catalog release bundled with VDS 0.3.0-rc.2](https://github.com/anshin000/gatebykey-providers/releases/tag/v0.1.0-rc.2). The connector [checks the destination locally](../gate_connector/provider_catalog.py). A catalog change alone cannot enable a provider.
+
 Use one account and one independent credential per destination. The application signs the account ID. The relay cannot supply a provider URL or change which account was signed. The connector checks the local policy and the sealed destination binding before it sends a request. New grants also bind limits and other policy fields. Authorize a fresh grant to change them.
 
 | Provider ID | Operation | Approved API origin | Final path |
 | --- | --- | --- | --- |
-| `openai` | chat | https://api.openai.com | /v1/chat/completions |
-| `arliai` | chat | https://api.arliai.com | /v1/chat/completions |
-| `deepseek` | chat | https://api.deepseek.com | /chat/completions |
-| `minimax` | chat | https://api.minimax.io | /v1/chat/completions |
-| `zai` | chat | https://api.z.ai | /api/coding/paas/v4/chat/completions |
-| `stripe` | stripe.checkout | https://api.stripe.com | /v1/checkout/sessions |
-| `betatransfer` | betatransfer.checkout | Confirm with your merchant | /api/payment |
+| [`openai`](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.2/llm/openai/provider.json) | chat | https://api.openai.com | /v1/chat/completions |
+| [`arliai`](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.2/llm/arliai/provider.json) | chat | https://api.arliai.com | /v1/chat/completions |
+| [`deepseek`](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.2/llm/deepseek/provider.json) | chat | https://api.deepseek.com | /chat/completions |
+| [`minimax`](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.2/llm/minimax/provider.json) | chat | https://api.minimax.io | /v1/chat/completions |
+| [`zai`](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.2/llm/zai/provider.json) | chat | https://api.z.ai | /api/coding/paas/v4/chat/completions |
+| [`stripe`](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.2/payments/stripe/provider.json) | stripe.checkout | https://api.stripe.com | /v1/checkout/sessions |
+| [`betatransfer`](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.2/payments/betatransfer/provider.json) | betatransfer.checkout | Confirm with your merchant | /api/payment |
 
 These are text chat and one-time checkout profiles. Use a model that supports the exact message and token fields. Z.ai here uses the coding endpoint. OneCapital and NOWPayments records in the shared catalog do not enable VDS operations. Automatic Free and Connect enrollment remains scoped to OpenAI.
 
@@ -44,7 +46,7 @@ For payments use the [Stripe](../gate_connector/stripe.example.json) or [BetaTra
 
 ## Independent catalog updates
 
-The bundled `gatebykey-providers` snapshot works offline. There is no background installer. To authorize an additional compatible chat service, use a fresh account and specify its ID and exact origin. Append all four flags to the local trust command.
+The bundled [GateByKey Providers](https://github.com/anshin000/gatebykey-providers) snapshot works offline. There is no background installer. To authorize an additional compatible chat service, use a fresh account and specify its ID and exact origin. Append all four flags to the local trust command.
 
 ```sh
 --catalog /etc/gatebykey/catalog.json \
@@ -57,7 +59,7 @@ The signing public key is independent of the node, app and VDS release keys. Che
 
 ## Review a snapshot
 
-From a trusted connector checkout, compare the released JSON to the snapshot before accepting it.
+[Reproduce a comparison with both tagged repositories](https://github.com/anshin000/gatebykey-providers/blob/main/docs/architecture.md#verify-the-bundled-catalog) or use the commands below from a trusted connector checkout. Use an independently verified digest.
 
 ```sh
 python3 -IB tools/pin_catalog.py ../gatebykey-providers/catalog.json --sha256 APPROVED_CATALOG_SHA256
@@ -65,6 +67,10 @@ python3 -B -m unittest discover -s tests -v
 ```
 
 Maintainers can add `--write` to prepare a reviewed source change. Never execute scripts from an untrusted provider checkout on a node. Publish connector changes through the [signed release process](../OPERATIONS.md).
+
+## Missing a provider?
+
+[Request a provider](https://github.com/anshin000/gatebykey-providers/issues/new?template=provider.yml) with a link to public API documentation. To add a compatible chat record, follow the [catalog contribution guide](https://github.com/anshin000/gatebykey-providers/blob/main/CONTRIBUTING.md). Changes to signing, validation or the connector belong in [this repository](../CONTRIBUTING.md#provider-contributions).
 
 ## Existing installations
 
