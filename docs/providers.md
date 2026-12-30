@@ -70,7 +70,9 @@ Maintainers can add `--write` to prepare a reviewed source change. Never execute
 
 ## Missing a provider?
 
-[Request a provider](https://github.com/anshin000/gatebykey-providers/issues/new?template=provider.yml) with a link to public API documentation. To add a compatible chat record, follow the [catalog contribution guide](https://github.com/anshin000/gatebykey-providers/blob/main/CONTRIBUTING.md). Changes to signing, validation or the connector belong in [this repository](../CONTRIBUTING.md#provider-contributions).
+[Suggest any model or provider](https://github.com/anshin000/gatebykey-providers/issues/new?template=llm.yml) by entering its name in the issue title. You can also [vote on open requests](https://github.com/anshin000/gatebykey-providers/issues?q=is%3Aissue%20is%3Aopen%20label%3Allm) or [propose a payment integration](https://github.com/anshin000/gatebykey-providers/issues/new?template=provider.yml) with public API documentation.
+
+To add a compatible chat record, see the [Mistral AI example](https://github.com/anshin000/gatebykey-providers/pull/4/files) and [catalog contribution guide](https://github.com/anshin000/gatebykey-providers/blob/main/CONTRIBUTING.md). Changes to signing, validation or the connector belong in [this repository](../CONTRIBUTING.md#provider-contributions).
 
 ## Existing installations
 

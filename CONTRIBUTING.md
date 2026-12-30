@@ -4,7 +4,7 @@ The public project covers the dedicated VDS installer, connector and their tests
 
 ## Provider contributions
 
-Propose a new API destination in **[GateByKey Providers](https://github.com/anshin000/gatebykey-providers)**. You can [request a provider](https://github.com/anshin000/gatebykey-providers/issues/new?template=provider.yml) or [contribute a compatible chat record](https://github.com/anshin000/gatebykey-providers/blob/main/CONTRIBUTING.md). Include links to related issues when a change spans both projects.
+Propose a new API destination in **[GateByKey Providers](https://github.com/anshin000/gatebykey-providers)**. You can [suggest any model by name](https://github.com/anshin000/gatebykey-providers/issues/new?template=llm.yml), [vote on existing requests](https://github.com/anshin000/gatebykey-providers/issues?q=is%3Aissue%20is%3Aopen%20label%3Allm) or [propose a technical integration](https://github.com/anshin000/gatebykey-providers/issues/new?template=provider.yml). To contribute a chat profile, follow the [Mistral AI example PR](https://github.com/anshin000/gatebykey-providers/pull/4) and [catalog guide](https://github.com/anshin000/gatebykey-providers/blob/main/CONTRIBUTING.md). Include links to related issues when a change spans both projects.
 
 Use this repository for the installer, connector and local policies. See [provider records](docs/providers.md#review-a-snapshot) for the offline catalog check. Changes to trusted transports, order validation, secret handling and signing need separate connector review and synthetic request captures. Include at least one denial test that proves there was no provider call.
 

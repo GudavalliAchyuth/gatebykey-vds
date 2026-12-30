@@ -1,6 +1,9 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Request an LLM or payment provider
+  - name: Suggest any LLM or provider
+    url: https://github.com/anshin000/gatebykey-providers/issues/new?template=llm.yml
+    about: Type a model or provider name in the issue title. Technical details are optional.
+  - name: Request a payment provider or propose an API integration
     url: https://github.com/anshin000/gatebykey-providers/issues/new?template=provider.yml
     about: Propose a provider in GateByKey Providers using public API documentation.
   - name: Report a security concern privately

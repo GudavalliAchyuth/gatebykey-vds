@@ -25,7 +25,7 @@
 
 **Which repo do I need?** [GateByKey Providers](https://github.com/anshin000/gatebykey-providers) lists the API hosts, paths and protocols. This connector includes a reviewed copy and enforces your local permissions. For example, the [Stripe record](https://github.com/anshin000/gatebykey-providers/blob/main/payments/stripe/provider.json) defines the checkout endpoint. [Your VDS policy](gate_connector/stripe.example.json) sets the amount you allow.
 
-[Choose a provider](docs/providers.md) · [Request a new provider](https://github.com/anshin000/gatebykey-providers/issues/new?template=provider.yml) · [Connect an agent](integrations/mcp/README.md) · [Optional OpenBao protection](OPENBAO.md)
+[Choose a provider](docs/providers.md) · [Suggest any LLM](https://github.com/anshin000/gatebykey-providers/issues/new?template=llm.yml) · [Request a payment provider](https://github.com/anshin000/gatebykey-providers/issues/new?template=provider.yml) · [Connect an agent](integrations/mcp/README.md) · [Optional OpenBao protection](OPENBAO.md)
 
 > **Release candidate for public review.** Start with synthetic credentials. The [encrypted chat](https://gatebykey.com/#llm-demo), [checkout](https://gatebykey.com/#demo) and local policy demos make no live purchases or model calls.
 
