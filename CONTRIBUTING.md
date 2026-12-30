@@ -6,7 +6,7 @@ The public project covers the dedicated VDS installer, connector and their tests
 
 Browse [starter issues](https://github.com/anshin000/gatebykey-vds/labels/good%20first%20issue) or [requests for help](https://github.com/anshin000/gatebykey-vds/labels/help%20wanted). Small, reproducible changes are easiest to review. If you want to change the protocol, discuss compatibility in an issue before writing a large patch.
 
-Before you start an issue, leave a comment saying you'd like to work on it. If someone has already claimed it, coordinate with them in the issue or pick another task. A maintainer will confirm your claim in a reply and assign the issue to you. Wait for that confirmation before opening a PR. If your plans change, leave a comment so someone else can pick it up.
+Before you start work on an issue, check the assignee and comments. If the issue is free, leave a comment saying you're taking it, then go ahead. A maintainer can assign the issue to you later. If someone is already working on it, coordinate with them in the issue or pick another task. If your plans change, leave a comment so someone else can pick it up.
 
 ## Check a change
 
