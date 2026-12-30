@@ -23,7 +23,15 @@
 
 Open a stopped development copy of your Python chat app in Claude Code and send one prompt. **For agents following a GitHub link, read [CLAUDE.md](CLAUDE.md) first.**
 
-### Connect a running VDS or a Studio node
+### GateByKey Free on your own VDS
+
+Give Claude Code the SSH alias of a VDS you control. The [Free guide](FREE.md) covers prerequisites and moving an existing key directly over SSH. This registers a machine identity, installs a persistent connector and rewrites supported Python chat calls. No dashboard approval, subscription or studio access is required. You pay for your VDS and your OpenAI usage.
+
+> Connect this Python project to GateByKey Free using https://github.com/anshin000/gatebykey-vds. Follow CLAUDE.md and FREE.md. Use my verified SSH alias my-vds. The OpenAI key is already there. Register, install and check connectivity without calling a model or reading secrets.
+
+> Подключи GateByKey Free к этому Python-проекту по https://github.com/anshin000/gatebykey-vds. Следуй CLAUDE.md и FREE.md, используй мой VDS по SSH my-vds, ключ уже на нём. Зарегистрируй проект, установи коннектор и проверь связь без вызова модели. Не открывай секреты.
+
+### Connect a rented VDS or a Studio node
 
 The [Connect preview](CONNECT.md) requires a matching portal release, one operator authorization and your approval in the dashboard. It supports a single static chat model on a POSIX application host. The probe consumes one call. The operator keeps the upstream credential.
 

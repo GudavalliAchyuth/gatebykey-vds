@@ -151,8 +151,8 @@ def bind(sdk, home, state, reply):
 
     intent, config = state["intent"], reply["config"]
     need(config["url"] == BASE and config["operation"] == "chat", "invalid_route")
-    if intent["mode"] == "studio":
-        need("lease" not in config and config["node"] == intent["node"], "wrong_studio_node")
+    if intent["mode"] in ("studio", "own"):
+        need("lease" not in config and config["node"] == intent["node"], "wrong_studio_node" if intent["mode"] == "studio" else "wrong_owner_node")
     else:
         need("lease" in config and sdk.managed_identity(config) == config["node"], "invalid_attestation")
     box = open_credentials(sdk.private(home / "app.key"), bytes.fromhex(reply["box"]))

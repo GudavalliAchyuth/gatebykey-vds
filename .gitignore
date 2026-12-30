@@ -83,3 +83,8 @@
 !/integrations/migrate/test_connect.py
 !/integrations/migrate/test_integrate.py
 !/integrations/migrate/ACTIVATE.md
+!/free.py
+!/vds_agent.py
+!/FREE.md
+!/tests/test_own_vds.py
+!/AGENTS.md

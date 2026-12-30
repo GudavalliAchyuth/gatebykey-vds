@@ -1,5 +1,7 @@
 # GateByKey Connect preview
 
+For **free registration on your own VDS**, start with [FREE.md](FREE.md). The operator flow below is for delegated access and existing rentals.
+
 One Claude Code prompt connects a stopped Python text chat app to one online project. The project owner signs in with MFA and approves a single app. An operator on a separate trusted machine authorizes the profile. The operator can pre-authorize it before the prompt. No provider credential or owner key goes into the prompt, app source or portal.
 
 ## Application and agent
@@ -32,7 +34,7 @@ The private SDK, app signer and scoped grant live under `~/.gatebykey/apps/`. On
 
 ## Project owner and operator only
 
-Do this outside the agent session. Use a dedicated API Gate chat credential restricted to this project, model, quota and node egress. This preview uses the Studio API Gate upstream for both modes. Obtain the operator SDK from the authenticated dashboard, check its published checksum, unpack it in a trusted directory and use a separate Python environment with the bundled dependencies.
+Do this outside the agent session. Use a dedicated OpenAI key with project and spending limits. Both new operator profiles call OpenAI directly from the selected VDS. Studio here means a team-operated node. Obtain the operator SDK from the authenticated dashboard, check its published checksum, unpack it in a trusted directory and use a separate Python environment with the bundled dependencies.
 
 - **Rented VDS.** The owner keeps the private owner key offline from the agent. For a new rental use the SDK owner-key command, register the resulting SSH public key on the project page, review the subscription and pay through the normal checkout. Wait for a running, attested VDS. No subscription is created by Connect. Start the operator on the machine with the owner key. The VDS receives an owner-signed sealed profile.
 - **Studio.** Use a paired, confirmed Studio server running the dashboard selfhost connector. Confirm its public key directly at the node and give the public pin to the app owner. Start the operator locally under the node account with its private home. The operator adds one local profile and signs a receipt. The public self-hosted node never accepts a remote installation command.

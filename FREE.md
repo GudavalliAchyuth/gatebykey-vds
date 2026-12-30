@@ -1,0 +1,78 @@
+# GateByKey Free · one prompt on your own VDS
+
+Use this path for a Python application that calls OpenAI text chat with one literal model. Your application signs and encrypts jobs. GateByKey registers the app, routes jobs and returns encrypted results. Only the VDS opens the job and calls OpenAI. No provider key or sealed provider key goes through GateByKey Free. The relay sees routing metadata, source addresses, job sizes, timing and status. Model charges and server costs remain yours.
+
+## Prompts for Claude Code or another coding agent
+
+Run the agent in a stopped development checkout. Replace `my-vds` with a known SSH alias. Pick **one** prompt.
+
+**If the OpenAI key is already on your VDS**
+
+> Подключи GateByKey Free к этому Python-проекту по https://github.com/anshin000/gatebykey-vds. Следуй CLAUDE.md и FREE.md, используй мой VDS по SSH my-vds, ключ уже на нём. Зарегистрируй проект, установи коннектор и проверь связь без вызова модели. Не открывай секреты.
+
+**To move an existing private .env key directly to your VDS**
+
+> Подключи GateByKey Free к этому Python-проекту по https://github.com/anshin000/gatebykey-vds через мой SSH-алиас my-vds. Следуй CLAUDE.md и FREE.md. Разрешаю free.py перенести OPENAI_API_KEY из .env напрямую на VDS и сделать один короткий платный запрос. Удали строку из .env только после успешной проверки. Не открывай и не выводи секреты.
+
+A machine registration is scoped to one application path, OS account and public egress IP. It has no password, browser login, billing or operator approval. Normal tool permissions still apply. The agent needs a trusted SSH connection and a source of credentials under your control. It cannot create a provider account or buy a VDS for you.
+
+## Before the agent runs
+
+- Use Linux with Git, OpenSSH and Python 3.12+ with PyNaCl in the application's runtime environment. Run the CLI with that Python. Keep a safe recovery point for the source code and a way to rotate the key. Unset inherited OpenAI credentials, endpoint overrides and old GBK runtime settings. Do not use a custom gateway, Azure endpoint, API Gate token or other provider.
+- The VDS needs outbound HTTPS, working time synchronization, systemd, a non-root SSH user with lingering enabled and PyNaCl for `/usr/bin/python3`. Use a separate OS account dedicated to this connector. Verify its SSH host key independently and configure key-based login. Do not disable SSH host checks.
+- For a fresh Debian 13 VDS, an authorized administrator can run the following as the connector user with sudo access. The agent may do so only if explicitly authorized to install these packages and enable the persistent user service. Replace the alias in every command. This requires no additional inbound port.
+
+```bash
+ssh -o BatchMode=yes -o StrictHostKeyChecking=yes my-vds 'sudo -n apt-get update && sudo -n apt-get install -y python3-nacl ca-certificates dbus-user-session && sudo -n loginctl enable-linger "$(id -un)"'
+```
+
+- In the first mode the owner supplies a private regular file `~/.gatebykey/import/openai.key` on the VDS. Its parent directories under the home must be mode 0700, the file 0600. It contains only the dedicated OpenAI key. Do not paste it in chat or shell arguments. The CLI leaves this owner-managed input on the VDS. The installed service uses its own sealed copy. Remove the original when no longer needed. Root and the node user can access the key.
+- Only for migration, the project root must instead have a private, untracked, single-link `.env` with exactly one plain `OPENAI_API_KEY` assignment. No shell interpolation. The CLI reads this local source and seals the value for the VDS, which receives it over SSH stdin. The app host already has the source secret in this mode. Removing a line cannot erase backups, logs, history or old processes. Review other copies and rotate exposed keys.
+
+## Agent procedure
+
+1. Use the specified project directory. Clone the supplied public repository into a new directory outside the project. Verify the requested revision if any. Record the commit and inspect the tools. Never display project credentials, app output, SSH private keys or binding state. Do not run project code, modify shell profiles, commit or deploy.
+2. Check prerequisites and perform the offline plan. Stop for unsupported code. Do not use offline apply, the rental commands or a separate enrollment. Use a clean project with the same user and egress IP that will run it.
+
+```bash
+gbk=$(mktemp -d)
+git clone --depth 1 https://github.com/anshin000/gatebykey-vds.git "$gbk"
+git -C "$gbk" rev-parse HEAD
+python3 -IB -c 'import nacl, sys; assert sys.version_info >= (3, 12)'
+ssh -T -a -x -o BatchMode=yes -o StrictHostKeyChecking=yes my-vds '/usr/bin/python3 -IB -c "import nacl" && systemctl --user is-active default.target && test -f "/var/lib/systemd/linger/$(id -un)"'
+python3 -ISB "$gbk/integrate.py" --project .
+```
+
+3. Run **only the authorized command** from the app root. With the key already on the VDS the default makes zero model calls. Append `--probe` only with express permission for one potentially billable test.
+
+```bash
+python3 -IB "$gbk/free.py" register --vds my-vds
+```
+
+For the explicitly authorized migration prompt only, use this instead. A failed probe leaves the application and source credential in place. Never retry a failed or uncertain provider call automatically.
+
+```bash
+python3 -IB "$gbk/free.py" register --vds my-vds --from-dotenv --move --probe
+```
+
+If the project already runs on the owner's VDS and the owner explicitly requests same-user installation, substitute `--here` for `--vds my-vds`. In this mode the application account can also read the connector files. For isolation use separate users.
+
+4. Verify the binding, signed node response, running service and recent relay contact. Check never invokes the model.
+
+```bash
+python3 -IB "$gbk/free.py" check
+```
+
+Report the revision, state, number of changed files and whether a probe actually passed. A connectivity check cannot establish provider validity. Rerunning register for an existing binding verifies it without another probe. Stop on nonzero exit. If setup is interrupted, review the state with the owner before revoking. Never print raw logs or run commands that read the private files.
+
+## Limits and removal
+
+Defaults are 1,000 calls over the life of the binding and 1,024 completion tokens per call. Set `--max-calls` and `--max-tokens` at registration. A probe consumes a call. The VDS pins the application signer, model, limits and OpenAI endpoint. Set spending limits at the provider too. The systemd user service polls over HTTPS, including after logout and restart. The app stores a limited GateByKey grant and signer in `~/.gatebykey/apps`. Only the adapter and binding ID go into the project. Protect the SSH account and local application state. An agent with unrestricted shell or SSH access can read files its user can access.
+
+To disconnect, run the following **only at the owner's request** from the same directory and account while SSH is available.
+
+```bash
+python3 -IB "$gbk/free.py" revoke
+```
+
+Revocation disables the relay grant, stops and removes the bound service and clears the local binding. It does not revoke the provider key, erase owner-managed import files or restore previous code or credentials. Restore code from version control if needed. If local state or SSH access is lost, stop the dedicated service and rotate the key at the provider.
