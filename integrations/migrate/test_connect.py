@@ -1,5 +1,6 @@
 """Local-only regression tests for the live activation boundaries."""
 
+import json
 import sys
 import tempfile
 import unittest
@@ -43,6 +44,23 @@ class LiveActivation(unittest.TestCase):
         self.source.write_bytes(APP.replace(b'"sample"', b"variable"))
         with self.assertRaisesRegex(connect.Review, "literal_model_required"):
             connect.inspect(self.root, self.key, 8)
+
+    def test_only_confirmed_cancellation_discards_state(self):
+        index = self.root.parent / "index.json"
+        key = self.home / "app.key"
+        key.write_bytes(b"fixture")
+        state = dict(code="EXAMPLE")
+        for reply in (TimeoutError(), ({}, {"state": "claimed"}), ({}, {"state": "pending"})):
+            with patch.object(connect, "message", side_effect=[reply]), self.assertRaisesRegex(
+                connect.Review, "cancel_unconfirmed"
+            ):
+                connect.cancel_pending(None, self.home, state, index)
+            self.assertTrue(json.loads(index.read_bytes())["cleanup_pending"])
+            self.assertTrue(key.exists())
+        with patch.object(connect, "message", return_value=({}, {"state": "cancelled"})):
+            connect.cancel_pending(None, self.home, state, index)
+        self.assertFalse(index.exists())
+        self.assertFalse(self.home.exists())
 
     def test_change_during_probe(self):
         snapshot, plan = connect.inspect(self.root, self.key, 8)

@@ -72,6 +72,8 @@ def configure(home, sdk, node, model, maximum):
     policy = dict(project=config["project"], account=config["account"], tenant=config["tenant"],
                   node=node, model=model, max_tokens=maximum)
     validate_policy(config, policy)
+    if "lease" in config:
+        require(sdk.managed_identity(config) == node)
     protected(home / "app.key")
     require(sdk.private(home / "app.key").verify_key.encode().hex() != node)
     require(not (home / "binding.json").exists())
@@ -112,6 +114,12 @@ class Bridge:
             config, signer, token, policy = self.settings()
         except Exception:
             return {"status": "configuration_error"}
+        # Guard common accidental pastes. This is not a general content or PII filter.
+        if token in prompt or re.search(
+            r"(?i)(?:\bsk-(?:[a-z0-9_-]{16,})|\b(?:sk|rk)_(?:live|test)_[a-z0-9]{12,}"
+            r"|\bbearer\s+[a-z0-9._~+/-]{12,}|-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----)", prompt
+        ):
+            return {"status": "invalid_input"}
         payload = {"model": policy["model"], "max_tokens": policy["max_tokens"],
                    "messages": [{"role": "user", "content": prompt}]}
         result = {"request_id": ref, "status": "unknown"}

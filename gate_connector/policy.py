@@ -5,13 +5,11 @@ import re
 import time
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
+from .provider_catalog import profiles, resolve
+
 JSON = "application/json"
 FORM = "application/x-www-form-urlencoded"
-PROFILES = {
-    "chat": ("/v1/chat/completions", JSON),
-    "stripe.checkout": ("/v1/checkout/sessions", FORM),
-    "betatransfer.checkout": ("/api/payment", FORM),
-}
+PROFILES = profiles()
 FIELDS = {"version", "tenant", "project", "account", "operation", "id",
           "expires_at", "method", "path", "content_type", "body"}
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,39}")
@@ -98,6 +96,7 @@ def validate(job, config):
     require(PROFILES[operation] == (job["path"], job["content_type"]))
     require(len(job["body"].encode("utf-8")) <= 32_768)
     origin(profile["origin"])
+    resolve(profile)
     fields = _chat(job["body"], profile) if operation == "chat" else _payment(job, config, profile)
     return profile, fields
 

@@ -1,0 +1,69 @@
+# Choose a provider on your VDS
+
+Use one account and one independent credential per destination. The application signs the account ID. The relay cannot supply a provider URL or change which account was signed. The connector checks the local policy and the sealed destination binding before it sends a request. New grants also bind limits and other policy fields. Authorize a fresh grant to change them.
+
+| Provider ID | Operation | Approved API origin | Final path |
+| --- | --- | --- | --- |
+| `openai` | chat | https://api.openai.com | /v1/chat/completions |
+| `arliai` | chat | https://api.arliai.com | /v1/chat/completions |
+| `deepseek` | chat | https://api.deepseek.com | /chat/completions |
+| `minimax` | chat | https://api.minimax.io | /v1/chat/completions |
+| `zai` | chat | https://api.z.ai | /api/coding/paas/v4/chat/completions |
+| `stripe` | stripe.checkout | https://api.stripe.com | /v1/checkout/sessions |
+| `betatransfer` | betatransfer.checkout | Confirm with your merchant | /api/payment |
+
+These are text chat and one-time checkout profiles. Use a model that supports the exact message and token fields. Z.ai here uses the coding endpoint. OneCapital and NOWPayments records in the shared catalog do not enable VDS operations. Automatic Free and Connect enrollment remains scoped to OpenAI.
+
+## Create a local grant
+
+Follow [installation](../INSTALL.md) first. Use a fresh account and verify the node and application public keys independently. Adapt the [chat example](../gate_connector/chat.example.json) to your approved model. For example, a DeepSeek policy could look like this.
+
+```json
+{
+  "provider": "deepseek",
+  "operation": "chat",
+  "origin": "https://api.deepseek.com",
+  "models": ["replace-with-your-enabled-model"],
+  "max_tokens": 128,
+  "max_calls": 20
+}
+```
+
+From the local console in `/opt/gatebykey`, supply a separately verified origin. Do not copy it blindly from a contributor or relay.
+
+```sh
+runuser -u gatebykey -- /usr/bin/python3 -EsB -m gate_connector.selfhost trust \
+  ACCOUNT_UUID APP_PUBLIC /etc/gatebykey/policy.json --allow-origin https://api.deepseek.com
+```
+
+The command prompts for the provider credential locally or accepts a sealed import as described in the installation guide. Never put a secret in a policy file, shell argument or chat. Approve outbound addresses and review the firewall after changing grants. The catalog cannot change your firewall or open a port.
+
+For payments use the [Stripe](../gate_connector/stripe.example.json) or [BetaTransfer](../gate_connector/beta.example.json) example. Check the merchant, success, cancellation, callback and checkout origins. Configure per-order limits and a total budget per currency. The provider may receive order data. BetaTransfer uses legacy MD5 and a URL token. Never capture live request URLs. Confirm settlement separately.
+
+## Independent catalog updates
+
+The bundled `gatebykey-providers` snapshot works offline. There is no background installer. To authorize an additional compatible chat service, use a fresh account and specify its ID and exact origin. Append all four flags to the local trust command.
+
+```sh
+--catalog /etc/gatebykey/catalog.json \
+--catalog-signature /etc/gatebykey/catalog.json.sig \
+--catalog-key INDEPENDENTLY_VERIFIED_ED25519_PUBLIC_HEX \
+--catalog-sha256 APPROVED_CATALOG_SHA256
+```
+
+The signing public key is independent of the node, app and VDS release keys. Check its provenance and the intended digest out of band. The detached signature covers the ASCII string `GateByKey/providers/v1`, one zero byte and the exact catalog bytes. The node verifies the signature, digest, restricted data schema and local origin. It stores only the chosen record with the grant. A downloaded record cannot override a built-in ID. New payment protocols require reviewed connector code. Do not enable this workflow if you have no independently verified key.
+
+## Review a snapshot
+
+From a trusted connector checkout, compare the released JSON to the snapshot before accepting it.
+
+```sh
+python3 -IB tools/pin_catalog.py ../gatebykey-providers/catalog.json --sha256 APPROVED_CATALOG_SHA256
+python3 -B -m unittest discover -s tests -v
+```
+
+Maintainers can add `--write` to prepare a reviewed source change. Never execute scripts from an untrusted provider checkout on a node. Publish connector changes through the [signed release process](../OPERATIONS.md).
+
+## Existing installations
+
+Old policies without `provider` retain their existing operation, locally approved destination and wire path. The historical account box may lack the new binding. Changing its policy file alone does not upgrade it. Revoke the grant after in-flight requests have settled, rotate the credential and enroll a fresh account. Preserve the journal and reconcile any previous uncertain orders. A new account starts with a new budget. Plan for previous usage before granting limits.

@@ -3,6 +3,7 @@ import os
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -37,6 +38,140 @@ class RestoreTests(unittest.TestCase):
         first.rename(tmp)
         second.rename(first)
         tmp.rename(second)
+
+    def test_encrypted_restore_preserves_grants_and_replay_protection(self):
+        import shutil
+        import sqlite3
+        import subprocess
+        from contextlib import closing
+        from types import SimpleNamespace
+        from uuid import uuid4
+
+        from gate_connector import executor, node, secure, selfhost
+
+        if os.getuid() or not (shutil.which("age") and shutil.which("age-keygen")):
+            self.skipTest("Run in a disposable Debian container with age")
+        self.addCleanup(os.umask, os.umask(0o077))
+        self.hold.unlink()
+        self.staged.joinpath("node.json").unlink()
+        self.staged.joinpath("node.key").unlink()
+        self.staged.rmdir()
+        source = self.state.parent / "source"
+        source.mkdir(mode=0o700)
+        (source / "runtime").mkdir()
+        key, signer = node.SigningKey.generate(), node.SigningKey.generate()
+        public = key.verify_key.encode().hex()
+        node.write(source / "node.key", key.encode())
+        node.write(source / "node.json", secure.encode(dict(
+            node=public, url="https://gatebykey.com", project=str(uuid4()), tenant="sample")))
+        account = str(uuid4())
+        policy = Path(__file__).parents[1] / "gate_connector/stripe.example.json"
+        grant = SimpleNamespace(account=account, policy=policy, signer=signer.verify_key.encode().hex(),
+                                allow_origin="https://api.stripe.com", sealed=None)
+        with patch.object(node, "hidden", return_value=uuid4().hex):
+            selfhost.trust(source, key, grant)
+        job = dict(account=account, id="order1", operation="stripe.checkout")
+        order = dict(currency="EUR", amount_minor=990)
+        executor.initialize(source / "runtime/journal.db")
+        with closing(sqlite3.connect(source / "runtime/journal.db")) as db:
+            self.assertIsNone(executor._reserve(db, job, 2, order))
+
+        def local_check(app=None, state=None, archive=False, reconciled=False):
+            path = state or m.STATE
+            identity = node.private(path / "node.key").verify_key.encode().hex()
+            selfhost.check(path, identity, archive=archive, reconciled=reconciled)
+
+        args = SimpleNamespace(archive=source.parent / "backup.age", identity=source.parent / "identity",
+                               verified_node=public)
+        subprocess.run(["age-keygen", "-o", args.identity], check=True, stderr=subprocess.PIPE)
+        recipient = subprocess.check_output(["age-keygen", "-y", args.identity], text=True).strip()
+        owner = SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid())
+        self.enterContext(patch.object(m.pwd, "getpwnam", return_value=owner))
+        self.enterContext(patch.object(m, "preflight", side_effect=local_check))
+        with patch.object(m, "STATE", source):
+            args.grants_sha256 = m.grant_digest()
+            m.backup(args.archive, recipient)
+        self.assertNotIn(key.encode(), args.archive.read_bytes())
+        args.sha256 = "0" * 64
+        with self.assertRaises(ValueError):
+            m.restore(args)
+        args.sha256 = m.digest(args.archive)
+        m.restore(args)
+        self.assertEqual(m.grant_digest(), args.grants_sha256)
+        with self.assertRaisesRegex(ValueError, "Reconcile pending"):
+            m.approve_restore(args)
+        self.assertTrue(self.hold.exists())
+        db_path = self.state / "runtime/journal.db"
+        selfhost.ledger.reconcile(db_path, account, job["id"], "confirmed", b"fixture")
+        with closing(sqlite3.connect(db_path)) as db:
+            self.assertEqual(executor._reserve(db, job, 2, order), "duplicate_unknown")
+        m.approve_restore(args)
+        self.assertFalse(self.hold.exists())
+
+    def test_interrupted_update_cannot_start_unverified_prior_image(self):
+        if os.getuid():
+            self.skipTest("Disposable Linux root namespace required")
+        self.addCleanup(os.umask, os.umask(0o077))
+        base = self.state.parent
+        live, units, prior = base / "live", base / "units", base / "pending"
+        live.mkdir()
+        units.mkdir()
+        barrier = units / "service.d/90-update.conf"
+        (live / "VERSION").write_text("prior")
+        (units / m.SERVICE).write_bytes(b"old unit")
+        journal = self.state / "journal.db"
+        journal.write_bytes(b"preserve")
+        with patch.multiple(m, APP=live, UNITS=units, PENDING=prior, BARRIER=barrier, exchange=self.exchange), \
+                patch.object(m, "run"), patch.object(m, "preflight"), patch.object(m, "ready") as ready:
+            m.save_version(prior)
+            (base / "pending.sha256").write_bytes(m.image_digest(prior))
+            (live / "VERSION").write_text("partial")
+            (units / m.SERVICE).write_bytes(b"new unit")
+            (prior / "app/VERSION").write_text("changed")
+            with self.assertRaisesRegex(ValueError, "Rollback image differs"):
+                m.recover_update()
+            ready.assert_not_called()
+            self.assertTrue(barrier.is_file())
+            (prior / "app/VERSION").write_text("prior")
+            m.recover_update()
+            ready.assert_called_once()
+            self.assertFalse(barrier.exists() or prior.exists())
+            self.assertEqual((live / "VERSION").read_text(), "prior")
+            self.assertEqual((units / m.SERVICE).read_bytes(), b"old unit")
+            self.assertEqual(journal.read_bytes(), b"preserve")
+
+    def test_wait_for_new_poll_after_start(self):
+        marker = self.state / "runtime/ready"
+        marker.parent.mkdir()
+        marker.write_bytes(b"ok")
+        with patch.object(m, "active", return_value=True), patch.object(m.time, "sleep"), patch.object(m, "run") as run:
+            with self.assertRaises(RuntimeError):
+                m.ready()
+            run.side_effect = lambda *_: os.utime(marker, (1, 1))
+            m.ready()
+
+    def test_release_paths_are_validated_before_writes(self):
+        base = self.state.parent
+        source = base / "source"
+        source.mkdir()
+        archive = base / "archive.zip"
+        for name in ("gatebykey-vds/../other", "gatebykey-vds/./setup.sh", "gatebykey-vds//setup.sh",
+                     "/gatebykey-vds/setup.sh", "another/setup.sh", "gatebykey-vds/link"):
+            with zipfile.ZipFile(archive, "w") as z:
+                z.writestr("gatebykey-vds/setup.sh", "synthetic")
+                entry = zipfile.ZipInfo(name)
+                if name.endswith("/link"):
+                    entry.external_attr = 0o120777 << 16
+                z.writestr(entry, "synthetic")
+            with self.assertRaises(ValueError):
+                m.unpack_release(archive, source)
+            self.assertFalse(list(source.iterdir()))
+        with zipfile.ZipFile(archive, "w") as z:
+            z.writestr("gatebykey-vds/setup.sh", "synthetic")
+        m.unpack_release(archive, source)
+        self.assertEqual((source / "gatebykey-vds/setup.sh").read_text(), "synthetic")
+        with self.assertRaises(FileExistsError):
+            m.unpack_release(archive, source)
 
     def test_resume_before_and_after_exchange(self):
         with patch.object(m, "exchange", side_effect=OSError()), self.assertRaises(OSError):

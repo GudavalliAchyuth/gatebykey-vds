@@ -25,6 +25,19 @@ def compatible(db):
     require(not db.execute("SELECT 1 FROM attempts WHERE status NOT IN ('completed','unknown') LIMIT 1").fetchone())
 
 
+def require_reconciled(db):
+    """Read-only restore gate, including legacy attempts with no operation record."""
+    tables_present = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    query = "SELECT 1 FROM attempts a WHERE a.status='unknown'"
+    if "operations" in tables_present:
+        query += " AND NOT EXISTS (SELECT 1 FROM operations o WHERE o.id=a.id AND o.operation='chat')"
+    if "resolutions" in tables_present:
+        query += """ AND NOT EXISTS (SELECT 1 FROM resolutions r WHERE r.id=a.id
+                     AND r.outcome IN ('confirmed','not-created'))"""
+    if db.execute(query + " LIMIT 1").fetchone():
+        raise ValueError("Reconcile pending payments and legacy attempts before restoring service")
+
+
 def tables(db):
     # Additive schema. Older nodes still understand the original attempts table.
     db.execute("""CREATE TABLE IF NOT EXISTS operations (

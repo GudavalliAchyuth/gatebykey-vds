@@ -74,6 +74,8 @@ Report the revision, state, number of changed files and whether a probe actually
 
 ## Limits and removal
 
+A lost preparation response leaves a recovery record under your private GateByKey home. Use the same user, project and VDS to retry revocation. Cleanup without a verified node identity applies only to a matching uninstalled node with no service or active grant. If cleanup is unconfirmed, check the VDS before retrying. A revocation report with `owner_files_removed: false` means the tool leaves owner-managed import files and project secrets alone. Review your own copies and rotate credentials separately.
+
 Defaults are 1,000 calls over the life of the binding and 1,024 completion tokens per call. Set `--max-calls` and `--max-tokens` at registration. A probe consumes a call. The VDS pins the application signer, model, limits and OpenAI endpoint. Set spending limits at the provider too. The systemd user service polls over HTTPS, including after logout and restart. The app stores a limited GateByKey grant and signer in `~/.gatebykey/apps`. Only the adapter and binding ID go into the project. Protect the SSH account and local application state. An agent with unrestricted shell or SSH access can read files its user can access.
 
 To disconnect, run the following **only at the owner's request** from the same directory and account while SSH is available.

@@ -9,6 +9,9 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
+from uuid import uuid4
+import time
+import json
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -114,6 +117,59 @@ class RegistrationBoundaries(unittest.TestCase):
             sdk.assert_not_called()
             self.assertEqual(secret.read_bytes(), raw)
             self.assertEqual((root / "app.py").read_text(), APP)
+
+    def test_connect_checks_original_signed_start_before_binding(self):
+        from gate_connector import secure
+
+        for mode in ("studio", "rented"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
+                home = Path(tmp).resolve()
+                key = vds_agent.node.SigningKey.generate()
+                node = vds_agent.public(vds_agent.node.SigningKey.generate())
+                intent = dict(signer=vds_agent.public(key), node=node if mode == "studio" else "",
+                              mode=mode, model="demo", max_tokens=8, max_calls=5)
+                start = secure.sign(key, "connect-app-v1", dict(intent, action="start", counter=time.time_ns()))
+                code = secure.digest(start)[:12].upper()
+                config = dict(node=node, url=free.connect.BASE, operation="chat", tenant="sample",
+                              project=str(uuid4()), account=str(uuid4()))
+                if mode == "rented":
+                    config["lease"] = str(uuid4())
+                sdk = SimpleNamespace(verify=secure.verify, digest=secure.digest, private=lambda _: key,
+                                      managed_identity=lambda _: node, decode=json.loads)
+                box = secure.seal(intent["signer"], dict(code=code, account=config["account"], token=uuid4().hex))
+                reply = dict(state="claimed", config=config, box=box.hex())
+                state = dict(code=code, start=start, intent=intent)
+                for change in (dict(code="INVALID"), dict(intent=dict(intent, max_calls=99))):
+                    with self.assertRaises(free.Review):
+                        free.connect.bind(sdk, home, dict(state, **change), reply)
+                self.assertFalse((home / "binding.json").exists())
+                (home / "app.key").touch(mode=0o600)
+                with patch.object(free.runtime.bridge, "load_sdk", return_value=sdk):
+                    _, (bound, _, _, policy) = free.connect.bind(sdk, home, state, reply)
+                self.assertEqual(bound, config)
+                self.assertEqual(policy["node"], node)
+
+    def test_lost_prepare_response_can_only_discard_matching_uninstalled_node(self):
+        self.addCleanup(os.umask, os.umask(0o077))
+        with tempfile.TemporaryDirectory() as tmp, patch.object(Path, "home", return_value=Path(tmp).resolve()):
+            data = dict(id=uuid4().hex, action="discard", signer="ab" * 32, node=None)
+            root = Path(tmp) / ".gatebykey/nodes" / data["id"]
+            root.mkdir(mode=0o700, parents=True)
+            root.parent.chmod(0o700)
+            root.parent.parent.chmod(0o700)
+            (root / "signer").write_text(data["signer"])
+            vds_agent.node.write(root / "node.key", vds_agent.node.SigningKey.generate().encode())
+            (root / "runtime").mkdir(mode=0o700)
+            vds_agent.node.initialize(root / "runtime/journal.db")
+            with self.assertRaises(ValueError):
+                vds_agent.run(dict(data, signer="cd" * 32))
+            (root / "node.json").write_text("{}")
+            with self.assertRaises(ValueError):
+                vds_agent.run(data)
+            (root / "node.json").unlink()
+            self.assertEqual(vds_agent.run(data), {"removed": True})
+            self.assertFalse(root.exists())
+            self.assertEqual(vds_agent.run(data), {"removed": True})
 
     def test_revocation_failure_keeps_retry_state(self):
         with (

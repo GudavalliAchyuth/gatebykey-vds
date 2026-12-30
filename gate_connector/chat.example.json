@@ -1,4 +1,5 @@
 {
+  "provider": "openai",
   "operation": "chat",
   "origin": "https://api.openai.com",
   "models": [

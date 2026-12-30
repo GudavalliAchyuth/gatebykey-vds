@@ -89,3 +89,9 @@
 !/tests/test_own_vds.py
 !/AGENTS.md
 !/PROMPTS.md
+!/tools/
+!/tools/pin_catalog.py
+!/gate_connector/provider_catalog.py
+!/gate_connector/provider_data.py
+!/tests/test_provider_catalog.py
+!/docs/providers.md

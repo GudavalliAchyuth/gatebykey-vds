@@ -2,16 +2,18 @@
 
 import hashlib
 import http.client
+import ipaddress
 import json
 import sqlite3
 import ssl
 import time
 from contextlib import closing
 from pathlib import Path
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, unquote
 
 from . import ledger
 from .diagnostics import event
+from .provider_catalog import resolve
 from .policy import ID, decode, origin, project_response, require, validate
 from .signing import betatransfer_sign
 
@@ -63,8 +65,9 @@ def _send(job, profile, fields, credentials, ca_file):
     context = ssl.create_default_context(cafile=ca_file)
     key = credentials["api_key"]
     require(type(key) is str and key.isascii() and len(key) >= 12 and key.isprintable())
+    require(not key.lower().startswith(("sk-keyguard-", "sk-gatebykey-")))
     forbidden = [key]
-    path, body = job["path"], job["body"].encode("utf-8")
+    path, body = resolve(profile)["path"], job["body"].encode("utf-8")
     headers = {"Content-Type": job["content_type"], "Accept": "application/json"}
     if job["operation"] == "betatransfer.checkout":
         secret = credentials["api_secret"]
@@ -80,6 +83,10 @@ def _send(job, profile, fields, credentials, ca_file):
 
     with closing(http.client.HTTPSConnection(target.hostname, target.port, context=context, timeout=10)) as conn:
         conn.connect()
+        # Check the actual TLS peer, not a second DNS lookup. No HTTP data sent yet.
+        peer = ipaddress.ip_address(conn.sock.getpeername()[0])
+        require(peer.is_global and not peer.is_multicast and not peer.is_reserved
+                and not getattr(peer, "ipv4_mapped", None))
         require(time.time() < job["expires_at"])
         conn.request("POST", path, body, headers)
         with conn.getresponse() as response:
@@ -88,13 +95,14 @@ def _send(job, profile, fields, credentials, ca_file):
             require(len(raw) <= 262_144)
     result = project_response(job["operation"], decode(raw.decode("utf-8")), profile)
     output = json.dumps(result, ensure_ascii=False)
-    if any(json.dumps(value, ensure_ascii=False)[1:-1] in output for value in forbidden):
+    outputs = (output, unquote(output)) if job["operation"] != "chat" else (output,)
+    if any(json.dumps(value, ensure_ascii=False)[1:-1] in text for text in outputs for value in forbidden):
         event("provider_response_filtered")
         raise ValueError("Unsafe provider response")
     return result
 
 
-def execute(raw, config, state_path, *, credential_reader):
+def execute(raw, config, state_path, *, credential_reader, defer_completion=False):
     """Return only protocol status and allowlisted results. Never serialize an exception."""
     reply = {"status": "denied"}
     try:
@@ -118,8 +126,9 @@ def execute(raw, config, state_path, *, credential_reader):
             reason = "provider_result_unknown"
             result = _send(job, profile, fields, credentials, config.get("provider_ca"))
             reason = "journal_commit_unknown"
-            with db:
-                db.execute("UPDATE attempts SET status='completed' WHERE id=?", (job["id"],))
+            if not defer_completion:
+                with db:
+                    db.execute("UPDATE attempts SET status='completed' WHERE id=?", (job["id"],))
             return {**reply, "status": "completed", "result": result}
     except Exception:
         event(reason)

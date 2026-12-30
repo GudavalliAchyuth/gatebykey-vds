@@ -6,7 +6,7 @@ cd -- "$(dirname -- "$0")"
 app=/opt/gatebykey
 state=/var/lib/gatebykey
 units=/etc/systemd/system
-files=(__init__.py node.py selfhost.py secure.py policy.py signing.py executor.py local_policy.py ledger.py diagnostics.py)
+files=(__init__.py node.py selfhost.py secure.py policy.py provider_catalog.py provider_data.py signing.py executor.py local_policy.py ledger.py diagnostics.py)
 
 stage() {
     local prefix="$1" f

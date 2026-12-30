@@ -135,7 +135,7 @@ def begin(root, args, index, home):
     packet, reply = message(sdk, home, "start", **intent)
     code = sdk.digest(packet)[:12].upper()
     need(reply == {"code": code, "state": "pending"}, "invalid_response")
-    state = dict(binding=home.name, code=code, intent=intent, plan=plan, key_name=args.key_name)
+    state = dict(binding=home.name, code=code, intent=intent, start=packet, plan=plan, key_name=args.key_name)
     emit(index, state, mode=0o600, new=True)
     return dict(
         state="pending",
@@ -151,6 +151,15 @@ def bind(sdk, home, state, reply):
 
     intent, config = state["intent"], reply["config"]
     need(config["url"] == BASE and config["operation"] == "chat", "invalid_route")
+    need(intent["mode"] in ("own", "studio", "rented"), "wrong_mode")
+    if intent["mode"] != "own":
+        need(reply["state"] == "claimed", "not_claimed")
+        start = state["start"]
+        signer = sdk.private(home / "app.key").verify_key.encode().hex()
+        signed = sdk.verify(signer, "connect-app-v1", start)
+        need(signer == intent["signer"] and sdk.digest(start)[:12].upper() == state["code"]
+             and signed == dict(intent, action="start", counter=signed["counter"]), "wrong_intent")
+        need(0 <= time.time_ns() - signed["counter"] <= 900_000_000_000, "expired_request")
     if intent["mode"] in ("studio", "own"):
         need("lease" not in config and config["node"] == intent["node"], "wrong_studio_node" if intent["mode"] == "studio" else "wrong_owner_node")
     else:
@@ -159,6 +168,7 @@ def bind(sdk, home, state, reply):
     need(box["account"] == config["account"] and box["code"] == state["code"], "wrong_binding")
     policy = {k: config[k] for k in runtime.bridge.ROUTE}
     policy.update(model=intent["model"], max_tokens=intent["max_tokens"])
+    runtime.bridge.validate_policy(config, policy)
     emit(home / "client.json", config, mode=0o600, new=True)
     emit(home / "binding.json", dict(project_key=box["token"], policy=policy), mode=0o600, new=True)
     return runtime.context(home, home / "sdk")
@@ -279,6 +289,20 @@ def run(args):
         os.close(fd)
 
 
+def cancel_pending(sdk, home, state, index, *, confirmed=False):
+    # Persist before making a fallible call. Never repeat a probe after an ambiguous outcome.
+    state["cleanup_pending"] = True
+    emit(index, state, mode=0o600)
+    if not confirmed:
+        try:
+            _, response = message(sdk, home, "cancel", code=state["code"])
+            need(response == {"state": "cancelled"}, "unexpected_cancel_reply")
+        except Exception:
+            raise Review("cancel_unconfirmed_check_grant_and_journal_in_dashboard") from None
+    cleanup(home)
+    index.unlink()
+
+
 def locked(args, root):
     data = Path.home() / ".gatebykey"
     need(not data.is_relative_to(root) and not root.is_relative_to(data), "separate_home_required")
@@ -314,25 +338,17 @@ def locked(args, root):
     runtime.bridge.protected(home, directory=True)
     sdk = load(home)
     if args.action == "finish":
+        need(not state.get("cleanup_pending"), "cancel_pending_check_journal")
         try:
             result = finish(root, home, state, sdk, args.wait)
         except Exception:
-            try:
-                message(sdk, home, "cancel", code=state["code"])
-            except Exception:
-                raise Review("check_grant_and_journal_in_dashboard") from None
-            index.unlink()
-            cleanup(home)
+            cancel_pending(sdk, home, state, index)
             raise
         if result["state"] == "connected":
             index.unlink()
         return result
-    try:
-        message(sdk, home, "cancel", code=state["code"])
-    finally:
-        index.unlink()
-        cleanup(home)
-    return dict(state="cancelled")
+    cancel_pending(sdk, home, state, index, confirmed=args.confirmed_revoked)
+    return dict(state="local_state_removed" if args.confirmed_revoked else "cancelled")
 
 
 def main():
@@ -350,7 +366,10 @@ def main():
     actions.add_parser("finish").add_argument(
         "--wait", type=int, default=45, choices=range(0, 901), metavar="SECONDS"
     )
-    actions.add_parser("cancel")
+    actions.add_parser("cancel").add_argument(
+        "--confirmed-revoked", action="store_true",
+        help="Local cleanup only, after independently verifying revocation and checking the journal",
+    )
     try:
         result = run(cli.parse_args())
     except Review as exc:

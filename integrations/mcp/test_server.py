@@ -45,6 +45,26 @@ class TestTool(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(kwargs, {"trusted_node": self.route["node"]})
         self.assertNotEqual(*[call.args[3] for call in self.submit.call_args_list])
 
+    async def test_configure_checks_node_and_lease_before_prompting(self):
+        (self.home / "binding.json").unlink()
+        self.sdk.managed_identity = Mock(return_value="ef" * 32)
+        with patch.object(server.sys.stdin, "isatty", return_value=True), \
+                patch.object(server.sys.stderr, "isatty", return_value=True), patch("builtins.input") as ask:
+            with self.assertRaises(ValueError):
+                server.configure(self.home, self.sdk, "ef" * 32, "demo", 8)
+            self.config["lease"] = str(uuid4())
+            (self.home / "client.json").write_text(json.dumps(self.config))
+            with self.assertRaises(ValueError):
+                server.configure(self.home, self.sdk, self.route["node"], "demo", 8)
+            ask.assert_not_called()
+        self.assertFalse((self.home / "binding.json").exists())
+
+    async def test_accidental_credentials_not_submitted(self):
+        for text in (self.token, "sk-" + uuid4().hex, "sk_test_" + uuid4().hex,
+                     "Bearer " + uuid4().hex, "-----BEGIN OPENSSH PRIVATE KEY-----"):
+            self.assertEqual(await self.invoke(prompt="Check " + text), {"status": "invalid_input"})
+        self.submit.assert_not_called()
+
     async def test_no_override_or_payment_tool(self):
         for args in ({}, {"prompt":""}, {"prompt":"z"*6001}, {"prompt":123}, {"prompt":"x","url":"https://example.com"},
                      {"prompt":"x","model":"other"}, {"prompt":"x","operation":"stripe.checkout"}):

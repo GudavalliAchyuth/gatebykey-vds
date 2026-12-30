@@ -1,4 +1,5 @@
 {
+  "provider": "betatransfer",
   "operation": "betatransfer.checkout",
   "origin": "https://replace-with-approved-api.example",
   "checkout_origin": "https://replace-with-approved-checkout.example",

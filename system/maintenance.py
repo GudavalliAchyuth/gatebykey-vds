@@ -1,6 +1,5 @@
 """Root-only, offline maintenance for dedicated Debian nodes. No downloads."""
 import argparse
-import contextlib
 import fcntl
 import hashlib
 import json
@@ -9,7 +8,6 @@ import pwd
 import re
 import shutil
 import stat
-import sqlite3
 import subprocess
 import sys
 import tarfile
@@ -68,15 +66,29 @@ def trusted(path):
             "Expected a root-owned regular file without group/other write permission")
 
 
-def preflight(app=APP, state=STATE, archive=False):
+def preflight(app=APP, state=STATE, archive=False, reconciled=False):
     run("runuser", "-u", "gatebykey", "--", "/usr/bin/python3", "-EsB", "-m",
-        "gate_connector.selfhost", "--home", state, "check", *(["--archive"] if archive and not any(state.glob("*.policy.json")) else []), cwd=app)
+        "gate_connector.selfhost", "--home", state, "check", *(["--archive"] if archive and not any(state.glob("*.policy.json")) else []),
+        *(["--reconciled"] if reconciled else []), cwd=app)
 
 
 def ready():
+    marker = STATE / "runtime/ready"
+
+    def snapshot():
+        try:
+            info = marker.lstat()
+        except FileNotFoundError:
+            return None
+        if stat.S_ISREG(info.st_mode) and info.st_size == 2:
+            return info.st_ino, info.st_ctime_ns, info.st_mtime_ns
+        return None
+
+    previous = snapshot()
     run("systemctl", "start", SERVICE)
     for _ in range(40):
-        if active(SERVICE) and (STATE / "runtime/ready").is_file():
+        current = snapshot()
+        if current and current != previous and active(SERVICE):
             return
         time.sleep(1)
     raise RuntimeError("No successful relay poll. Check network and journal.")
@@ -189,8 +201,36 @@ def restore(args):
             shutil.rmtree(tmp)
 
 
+def unpack_release(path, source):
+    """Expand a verified release into a new private directory without following archive links."""
+    with zipfile.ZipFile(path) as archive:
+        entries = archive.infolist()
+        require(0 < len(entries) <= 1024 and sum(f.file_size for f in entries) < 16 * 1024**2,
+                "Unexpected release size")
+        names = set()
+        for item in entries:
+            name = item.filename.removesuffix("/")
+            parts = name.split("/")
+            kind = stat.S_IFMT(item.external_attr >> 16)
+            require(parts[0] == "gatebykey-vds" and name not in names and len(parts) <= 16
+                    and item.filename == item.orig_filename and len(name) <= 255
+                    and all(p not in ("", ".", "..") and "\\" not in p for p in parts)
+                    and (len(parts) > 1 or item.is_dir())
+                    and kind in (0, stat.S_IFDIR if item.is_dir() else stat.S_IFREG),
+                    "Invalid release path")
+            names.add(name)
+        for item in entries:
+            if not item.is_dir():
+                target = source / item.filename
+                target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                with archive.open(item) as incoming, target.open("xb") as output:
+                    shutil.copyfileobj(incoming, output)
+                    require(output.tell() == item.file_size, "Release member size mismatch")
+
+
 def stage_release(archive, stage):
     trusted(archive)
+    require(archive.stat().st_size <= 16 * 1024**2, "Unexpected archive size")
     trusted(CONF / "release.pub")
     signature = Path(str(archive) + ".sig")
     trusted(signature)
@@ -205,15 +245,7 @@ def stage_release(archive, stage):
             "-s", signature, stdin=stream)
     source = stage / "source"
     source.mkdir()
-    with zipfile.ZipFile(stage / "release.zip") as z:
-        names = set()
-        require(sum(f.file_size for f in z.infolist()) < 16 * 1024**2, "Unexpected release size")
-        for f in z.infolist():
-            parts = f.filename.split("/")
-            require(parts[0] == "gatebykey-vds" and ".." not in parts and not Path(f.filename).is_absolute()
-                    and f.filename not in names and not stat.S_ISLNK(f.external_attr >> 16), "Invalid release path")
-            names.add(f.filename)
-        z.extractall(source)
+    unpack_release(stage / "release.zip", source)
     run("bash", source / "gatebykey-vds/setup.sh", "--stage", stage / "image")
 
 
@@ -276,7 +308,7 @@ def recover_update():
     run("systemctl", "stop", SERVICE)
     block_start()
     verify_image(PENDING, CONF / "pending.sha256")
-    with tempfile.TemporaryDirectory(dir="/opt", prefix=".gbk-return-") as name:
+    with tempfile.TemporaryDirectory(dir=APP.parent, prefix=".gbk-return-") as name:
         work = Path(name)
         shutil.copytree(PENDING / "app", work / "app")
         switch_image(work / "app", PENDING / "units")
@@ -356,6 +388,16 @@ def change(args):
         print("Switched code only. Current journal and grants preserved.")
 
 
+def approve_restore(args):
+    require(not RESTORING.exists(), "Use resume-restore first")
+    require(HOLD.is_file() and not active(SERVICE), "Expected an isolated restore on hold")
+    preflight(reconciled=True)
+    require(json.loads((STATE / "node.json").read_text())["node"] == args.verified_node,
+            "Unexpected node identity")
+    require(grant_digest() == args.grants_sha256, "Grant inventory differs. Reconcile revocations offline.")
+    HOLD.unlink()
+
+
 def main():
     os.umask(0o077)
     require(os.geteuid() == 0, "Root console required")
@@ -419,16 +461,7 @@ def main():
             preflight(archive=True)
             print(grant_digest())
         elif args.action == "approve-restore":
-            require(not RESTORING.exists(), "Use resume-restore first")
-            preflight()
-            require(json.loads((STATE / "node.json").read_text())["node"] == args.verified_node,
-                    "Unexpected node identity")
-            require(grant_digest() == args.grants_sha256, "Grant inventory differs. Reconcile revocations offline.")
-            with contextlib.closing(sqlite3.connect(
-                    (STATE / "runtime/journal.db").as_uri() + "?mode=ro", uri=True)) as db:
-                count = db.execute("SELECT COUNT(*) FROM attempts WHERE status='unknown'").fetchone()[0]
-            print("Historical uncertain attempts (includes reconciled):", count)
-            HOLD.unlink()
+            approve_restore(args)
         else:
             change(args)
 

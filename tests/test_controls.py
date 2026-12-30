@@ -1,5 +1,7 @@
 """Self-contained policy and delivery fixtures. No project, provider or private SDK needed."""
 import json
+import sqlite3
+from contextlib import closing
 import tempfile
 import time
 import unittest
@@ -72,6 +74,35 @@ class Controls(unittest.TestCase):
         self.assertEqual(allowed["data"]["result"]["status"], "completed")
         self.send.assert_called_once()
 
+    def test_revocation_after_poll_blocks_cache_and_new_requests(self):
+        packet = self.fixture()
+        node.deliver(packet, self.cfg, self.node_key)
+        path = self.home / (self.account + ".policy.json")
+        path.unlink()
+        for request in (packet, self.fixture()):
+            reply = node.deliver(request, self.cfg, self.node_key)
+            self.assertEqual(reply["data"]["result"], {"status": "denied"})
+        path.write_bytes(secure.encode(dict(self.policy, max_calls=2)))
+        self.assertEqual(node.deliver(packet, self.cfg, self.node_key)["data"]["result"], {"status": "denied"})
+        path.write_bytes(secure.encode(self.policy))
+        (self.home / (self.account + ".box")).unlink()
+        self.assertEqual(node.deliver(packet, self.cfg, self.node_key)["data"]["result"], {"status": "denied"})
+        self.send.assert_called_once()
+
+    def test_failed_reply_insert_rolls_back_completion_without_retry(self):
+        packet = self.fixture()
+        with closing(sqlite3.connect(self.cfg["state"])) as db:
+            db.execute("CREATE TABLE replies (fingerprint TEXT PRIMARY KEY, expires INTEGER, sealed BLOB)")
+            db.execute("""CREATE TRIGGER reject_cache BEFORE INSERT ON replies
+                          BEGIN SELECT RAISE(ABORT,'storage unavailable'); END""")
+            with self.assertRaises(sqlite3.IntegrityError):
+                node.deliver(packet, self.cfg, self.node_key)
+            self.assertEqual(db.execute("SELECT status FROM attempts").fetchall(), [("unknown",)])
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM replies").fetchone(), (0,))
+        again = node.deliver(packet, self.cfg, self.node_key)
+        self.assertEqual(again["data"]["result"], {"status": "duplicate_unknown"})
+        self.send.assert_called_once()
+
     def test_policy_denial(self):
         reply = node.deliver(self.fixture("not-approved"), self.cfg, self.node_key)
         self.assertEqual(reply["data"]["result"], {"status": "denied"})
@@ -88,7 +119,8 @@ class Controls(unittest.TestCase):
         policy = dict(json.loads(example.read_text()), signer=self.policy["signer"])
         check_profile(policy)
         for setting in ({"max_amount_minor": 0}, {"currencies": "EUR"}, {"origin": "https://example.com"},
-                        {"checkout_origin": "https://example.com"}, {"cancel_url": "http://shop.example"}):
+                        {"checkout_origin": "https://example.com"}, {"cancel_url": "http://shop.example"},
+                        {"checkout_origin": "https://checkout.stripe.com:443"}):
             with self.subTest(setting=setting), self.assertRaises(ValueError):
                 check_profile({**policy, **setting})
 

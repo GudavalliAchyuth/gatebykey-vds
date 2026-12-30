@@ -5,9 +5,10 @@ import time
 from pathlib import Path
 
 from nacl.public import SealedBox
-from nacl.signing import SigningKey, VerifyKey
+from nacl.signing import VerifyKey
 
 from .diagnostics import event
+from .provider_catalog import check_box
 from .policy import ID, PROFILES, decode, require
 
 
@@ -93,7 +94,7 @@ def authorize(packet, config):
     return {**config, "orders": {job["id"]: order}, **{f: profile[f] for f in ("success_url", "cancel_url", "callback_url")}}
 
 
-def execute_signed(packet, config, key):
+def execute_signed(packet, config, key, *, defer_completion=False):
     from .executor import execute
     result = {"status": "denied"}
     try:
@@ -112,8 +113,10 @@ def execute_signed(packet, config, key):
             encrypted = Path(local["secret_dir"]) / (account + ".box")
             value = open_credentials(key, encrypted.read_bytes())
             require(value["account"] == account and value["project"] == config["project"])
+            check_box(local["accounts"][account], value)
             return value["credentials"]
-        outcome = execute(encode(job), local, local["state"], credential_reader=credentials)
+        outcome = execute(encode(job), local, local["state"], credential_reader=credentials,
+                          defer_completion=defer_completion)
         if job["operation"] == "chat":
             # Never keep plaintext in the outgoing object, including on encryption failure.
             if outcome["status"] == "completed":
