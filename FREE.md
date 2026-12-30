@@ -4,15 +4,15 @@ Use this path for a Python application that calls OpenAI text chat with one lite
 
 ## Prompts for Claude Code or another coding agent
 
-Run the agent in a stopped development checkout. Replace `my-vds` with a known SSH alias. Pick **one** prompt.
+Choose a prompt in [English](PROMPTS.md#en) or [Russian](PROMPTS.md#ru) and run it from your stopped development checkout.
 
-**If the OpenAI key is already on your VDS**
-
-> Подключи GateByKey Free к этому Python-проекту по https://github.com/anshin000/gatebykey-vds. Следуй CLAUDE.md и FREE.md, используй мой VDS по SSH my-vds, ключ уже на нём. Зарегистрируй проект, установи коннектор и проверь связь без вызова модели. Не открывай секреты.
-
-**To move an existing private .env key directly to your VDS**
-
-> Подключи GateByKey Free к этому Python-проекту по https://github.com/anshin000/gatebykey-vds через мой SSH-алиас my-vds. Следуй CLAUDE.md и FREE.md. Разрешаю free.py перенести OPENAI_API_KEY из .env напрямую на VDS и сделать один короткий платный запрос. Удали строку из .env только после успешной проверки. Не открывай и не выводи секреты.
+| Your situation | English | Русский | OpenAI calls during setup |
+| --- | --- | --- | --- |
+| Key already on a separate server | [Use SSH](PROMPTS.md#key-on-your-vds) | [Ключ на VDS](PROMPTS.md#ключ-уже-на-vds) | 0 |
+| Key still in the project's `.env` | [Move the key](PROMPTS.md#move-a-key-from-env) | [Перенести ключ](PROMPTS.md#перенос-ключа-из-env) | 1 potentially billable probe |
+| App and connector share one OS user | [Install locally](PROMPTS.md#app-and-connector-on-the-same-vds) | [Один VDS](PROMPTS.md#приложение-и-коннектор-на-одном-vds) | 0 |
+| Unsure whether the code is supported | [Check offline](PROMPTS.md#check-compatibility-offline) | [Проверить код](PROMPTS.md#проверка-совместимости-офлайн) | 0 |
+| App already registered | [Check connectivity](PROMPTS.md#check-an-existing-connection) | [Проверить связь](PROMPTS.md#проверка-действующего-подключения) | 0 |
 
 A machine registration is scoped to one application path, OS account and public egress IP. It has no password, browser login, billing or operator approval. Normal tool permissions still apply. The agent needs a trusted SSH connection and a source of credentials under your control. It cannot create a provider account or buy a VDS for you.
 
@@ -26,18 +26,25 @@ A machine registration is scoped to one application path, OS account and public 
 ssh -o BatchMode=yes -o StrictHostKeyChecking=yes my-vds 'sudo -n apt-get update && sudo -n apt-get install -y python3-nacl ca-certificates dbus-user-session && sudo -n loginctl enable-linger "$(id -un)"'
 ```
 
-- In the first mode the owner supplies a private regular file `~/.gatebykey/import/openai.key` on the VDS. Its parent directories under the home must be mode 0700, the file 0600. It contains only the dedicated OpenAI key. Do not paste it in chat or shell arguments. The CLI leaves this owner-managed input on the VDS. The installed service uses its own sealed copy. Remove the original when no longer needed. Root and the node user can access the key.
+- For a key already on the VDS, the owner supplies a private regular file `~/.gatebykey/import/openai.key` on the VDS. Its parent directories under the home must be mode 0700, the file 0600. It contains only the dedicated OpenAI key. Do not paste it in chat or shell arguments. The CLI leaves this owner-managed input on the VDS. The installed service uses its own sealed copy. Remove the original when no longer needed. Root and the node user can access the key.
 - Only for migration, the project root must instead have a private, untracked, single-link `.env` with exactly one plain `OPENAI_API_KEY` assignment. No shell interpolation. The CLI reads this local source and seals the value for the VDS, which receives it over SSH stdin. The app host already has the source secret in this mode. Removing a line cannot erase backups, logs, history or old processes. Review other copies and rotate exposed keys.
 
 ## Agent procedure
 
-1. Use the specified project directory. Clone the supplied public repository into a new directory outside the project. Verify the requested revision if any. Record the commit and inspect the tools. Never display project credentials, app output, SSH private keys or binding state. Do not run project code, modify shell profiles, commit or deploy.
-2. Check prerequisites and perform the offline plan. Stop for unsupported code. Do not use offline apply, the rental commands or a separate enrollment. Use a clean project with the same user and egress IP that will run it.
+1. Use the specified project directory. Clone the supplied public repository outside the project. Verify the requested revision if any. Record the commit and inspect the tools. Never display project credentials, app output, SSH private keys or binding state. Do not run project code, modify shell profiles, commit or deploy.
 
 ```bash
 gbk=$(mktemp -d)
 git clone --depth 1 https://github.com/anshin000/gatebykey-vds.git "$gbk"
 git -C "$gbk" rev-parse HEAD
+```
+
+- **Existing connection check only.** Use the original app user and directory. Skip directly to step 4. Never register or reinstall to repair a failed check.
+- **Offline plan only.** Follow the plan step in [CLAUDE.md](CLAUDE.md). Stop after reporting the result.
+
+2. Check prerequisites and perform the offline plan. Stop for unsupported code. Do not use offline apply, the rental commands or a separate enrollment. Use a clean project with the same user and egress IP that will run it. For an explicit same-user installation on this VDS, run the preflight checks locally, skip SSH and select `--here` in step 3.
+
+```bash
 python3 -IB -c 'import nacl, sys; assert sys.version_info >= (3, 12)'
 ssh -T -a -x -o BatchMode=yes -o StrictHostKeyChecking=yes my-vds '/usr/bin/python3 -IB -c "import nacl" && systemctl --user is-active default.target && test -f "/var/lib/systemd/linger/$(id -un)"'
 python3 -ISB "$gbk/integrate.py" --project .

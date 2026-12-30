@@ -5,6 +5,7 @@
 <p align="center"><strong>Let apps call AI models and create checkout links while provider keys stay on your own server.</strong></p>
 
 <p align="center">
+  <a href="PROMPTS.md"><strong>Copy a prompt · Промпты</strong></a> &nbsp; · &nbsp;
   <a href="examples/agent-policy/README.md"><strong>Run the offline MCP demo →</strong></a> &nbsp; · &nbsp;
   <a href="integrations/mcp/README.md">Connect an agent</a> &nbsp; · &nbsp;
   <a href="https://gatebykey.com/#llm-demo">Try encrypted chat</a> &nbsp; · &nbsp;
@@ -21,29 +22,69 @@
 
 ## Integrate with Claude Code
 
-Open a stopped development copy of your Python chat app in Claude Code and send one prompt. **For agents following a GitHub link, read [CLAUDE.md](CLAUDE.md) first.**
+[All prompts in English](PROMPTS.md#en) · [Все промпты на русском](PROMPTS.md#ru) · [Move a key from .env](PROMPTS.md#move-a-key-from-env)
 
 ### GateByKey Free on your own VDS
 
-Give Claude Code the SSH alias of a VDS you control. The [Free guide](FREE.md) covers prerequisites and moving an existing key directly over SSH. This registers a machine identity, installs a persistent connector and rewrites supported Python chat calls. No dashboard approval, subscription or studio access is required. You pay for your VDS and your OpenAI usage.
+Open your stopped Python chat project in Claude Code or Codex. Replace `my-vds` with your verified SSH alias and copy one prompt. These examples assume the key is already in `~/.gatebykey/import/openai.key` on your VDS. They register the app and check connectivity without a paid model call.
 
-> Connect this Python project to GateByKey Free using https://github.com/anshin000/gatebykey-vds. Follow CLAUDE.md and FREE.md. Use my verified SSH alias my-vds. The OpenAI key is already there. Register, install and check connectivity without calling a model or reading secrets.
+**English**
 
-> Подключи GateByKey Free к этому Python-проекту по https://github.com/anshin000/gatebykey-vds. Следуй CLAUDE.md и FREE.md, используй мой VDS по SSH my-vds, ключ уже на нём. Зарегистрируй проект, установи коннектор и проверь связь без вызова модели. Не открывай секреты.
+```text
+Connect this Python project to GateByKey Free.
+https://github.com/anshin000/gatebykey-vds
+Follow CLAUDE.md and FREE.md. Use my verified SSH alias my-vds.
+The OpenAI key is on the VDS. Register the app, install the connector,
+update the code and check connectivity. Make no model calls.
+Never open or print secrets.
+```
+
+**Русский** · Замените `my-vds` на свой SSH-алиас. [Если ключ пока в .env](PROMPTS.md#перенос-ключа-из-env), используйте промпт для переноса.
+
+```text
+Подключи этот Python-проект к GateByKey Free.
+https://github.com/anshin000/gatebykey-vds
+Следуй CLAUDE.md и FREE.md. Используй мой SSH-алиас my-vds.
+Ключ OpenAI уже на VDS. Зарегистрируй проект, установи коннектор,
+обнови код и проверь связь без вызова модели.
+Не открывай и не выводи секреты.
+```
+
+[Requirements and setup](FREE.md#before-the-agent-runs) · [Same-host installation](PROMPTS.md#app-and-connector-on-the-same-vds) · [Check an existing connection](PROMPTS.md#check-an-existing-connection)
+
+Free supports Python text chat with one fixed OpenAI model. You pay for your VDS and OpenAI usage. No operator approval or subscription is needed. Agents should read [CLAUDE.md](CLAUDE.md) first.
 
 ### Connect a rented VDS or a Studio node
 
-The [Connect preview](CONNECT.md) requires a matching portal release, one operator authorization and your approval in the dashboard. It supports a single static chat model on a POSIX application host. The probe consumes one call. The operator keeps the upstream credential.
+The [Connect preview](CONNECT.md) requires operator authorization and your dashboard approval. This example uses an existing rental and allows one potentially billable test after approval.
 
-> Подключи GateByKey к этому Python-проекту через арендованный VDS по https://github.com/anshin000/gatebykey-vds. Следуй CLAUDE.md и CONNECT.md, покажи код, дождись подтверждения в кабинете и проверь подключение. Не читай секреты.
+```text
+Подключи GateByKey к этому Python-проекту через уже арендованный VDS.
+https://github.com/anshin000/gatebykey-vds
+Следуй CLAUDE.md и CONNECT.md. Покажи код и дождись моего подтверждения
+в кабинете. После подтверждения разрешаю один платный тестовый запрос.
+Не оформляй аренду и не читай секреты.
+```
 
-For Studio, replace “через арендованный VDS” with “через студию, публичный ключ узла — <64 hex digits from the operator>”.
+For Studio, specify a Studio node and its public key from the operator. [See the operator guide](CONNECT.md#project-owner-and-operator-only).
 
 ### Prepare offline
 
-> Integrate GateByKey into this Python chat project using https://github.com/anshin000/gatebykey-vds. Follow CLAUDE.md, apply the offline integration and verify it. Leave credentials and production untouched.
+[Check compatibility without edits](PROMPTS.md#check-compatibility-offline) or use one of these prompts to **change the source code** in a development copy.
 
-> Интегрируй GateByKey в этот Python-проект по https://github.com/anshin000/gatebykey-vds. Следуй CLAUDE.md, примени и проверь интеграцию офлайн. Не трогай секреты и продакшен.
+```text
+Integrate GateByKey into this Python chat project.
+https://github.com/anshin000/gatebykey-vds
+Follow CLAUDE.md, apply the offline integration and verify it.
+Leave credentials and production untouched.
+```
+
+```text
+Интегрируй GateByKey в этот Python-проект.
+https://github.com/anshin000/gatebykey-vds
+Следуй CLAUDE.md, примени и проверь интеграцию офлайн.
+Не трогай секреты и продакшен.
+```
 
 Git and Python 3.12+ are enough to prepare supported OpenAI / AsyncOpenAI text chat calls. No preconfigured MCP server, account or provider key is needed. The installer adds a local adapter and rewrites supported imports and client constructors. Your app will **require a GateByKey binding** before it can call a real model. The [owner activates it separately](integrations/migrate/ACTIVATE.md). For an existing key transfer, choose the [isolated migration](integrations/migrate/README.md) on an unmodified copy instead.
 

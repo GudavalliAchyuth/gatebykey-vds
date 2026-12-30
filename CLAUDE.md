@@ -4,6 +4,10 @@ This guide is for a user who explicitly asks to integrate an existing **Python t
 
 ## One prompt from the app directory
 
+[Copy a prompt in English](PROMPTS.md#en) · [Скопировать промпт на русском](PROMPTS.md#ru)
+
+**For a check only**, follow the requested scope. For offline compatibility run only the plan below. For an existing Free connection use only the check in [FREE.md](FREE.md#agent-procedure) from a separate reviewed checkout. Do not apply edits, register, reinstall, revoke or call the provider in either case.
+
 Work on a stopped development checkout or branch with a recovery point. Use a separate source-only copy if the agent has access to real secrets. Do not read environment files, request keys, print source, run app code, deploy, commit or modify agent settings. Normal tool approvals apply.
 
 **For GateByKey Free on the user's own VDS**, follow [FREE.md](FREE.md) from a separate reviewed checkout. Use the specified, verified SSH alias or explicit same-host mode. This path registers the application automatically and installs a user service. Do not mix it with the operator workflow, offline apply or the migration tool. A plain connection does not authorize a model call or key transfer. Use the CLI's direct SSH migration only if the owner expressly requests moving the existing key and permits one billable probe. Never open the key file yourself.
