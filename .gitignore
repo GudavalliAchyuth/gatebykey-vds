@@ -44,3 +44,7 @@
 !/.github/
 !/.github/workflows/
 !/.github/workflows/debian.yml
+!/INSTALL.md
+!/docs/
+!/docs/banner.jpg
+!/docs/request-path.svg

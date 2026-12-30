@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="230" viewBox="0 0 1160 230" role="img" aria-labelledby="title description">
+  <title id="title">Who opens each connection</title>
+  <desc id="description">Your app submits a signed job to GateByKey. Your VDS polls GateByKey and calls the approved provider. The provider key stays on the VDS until the node uses it for the provider call.</desc>
+  <rect x="1" y="1" width="1158" height="228" rx="22" fill="#FFF9F1" stroke="#E8DACC" stroke-width="2"/>
+  <g stroke="#AB6A21" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M183 83H354m-10-9 10 9-10 9M649 83H478m10-9-10 9 10 9M773 83H944m-10-9 10 9-10 9"/>
+  </g>
+  <g fill="#855116" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-weight="600" font-size="21">
+    <text x="269" y="63">Signed job</text>
+    <text x="564" y="63">HTTPS poll</text>
+    <text x="859" y="63">API call</text>
+  </g>
+  <g fill="#FFF" stroke="#E9D9C9" stroke-width="2">
+    <circle cx="121" cy="83" r="44"/>
+    <circle cx="416" cy="83" r="44"/>
+    <circle cx="711" cy="83" r="48" stroke="#D58922" fill="#362136" stroke-width="3"/>
+    <circle cx="1006" cy="83" r="44"/>
+  </g>
+  <g fill="none" stroke="#362136" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="98" y="63" width="46" height="39" rx="6"/>
+    <path d="M99 74h44m-27 8-6 6 6 6m10-12 6 6-6 6"/>
+    <path d="M398 73h36l-9-9m9 29h-36l9 9"/>
+    <circle cx="398" cy="73" r="3" fill="#362136"/>
+    <circle cx="434" cy="93" r="3" fill="#362136"/>
+    <path d="M993 100h27a14 14 0 0 0 2-28 18 18 0 0 0-34 5 12 12 0 0 0 5 23Z"/>
+  </g>
+  <g stroke-linecap="round" stroke-linejoin="round" stroke-width="3" fill="none">
+    <rect x="686" y="59" width="50" height="47" rx="7" stroke="#FFF9F1"/>
+    <path d="M693 106v5m36-5v5m-45-38h5m-5 19h5m39-14v9" stroke="#FFF9F1"/>
+    <g stroke="#FFBD57"><circle cx="709" cy="83" r="11"/>
+      <path d="M709 69v8m0 12v8m-14-14h8m12 0h8"/>
+      <circle cx="709" cy="83" r="2" fill="#FFBD57"/>
+    </g>
+  </g>
+  <g font-family="Inter, Arial, sans-serif" text-anchor="middle">
+    <g font-size="27" font-weight="700" fill="#362136">
+      <text x="121" y="164">Your app</text>
+      <text x="416" y="164">GateByKey</text>
+      <text x="711" y="164">Your VDS</text>
+      <text x="1006" y="164">Provider</text>
+    </g>
+    <g font-size="21" fill="#655263">
+      <text x="121" y="196">Signs requests</text>
+      <text x="416" y="196">Queues jobs</text>
+      <text x="711" y="196">Enforces limits</text>
+      <text x="1006" y="196">AI or payments</text>
+    </g>
+  </g>
+</svg>

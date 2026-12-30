@@ -1,68 +1,99 @@
-# GateByKey VDS node
+<p align="center">
+  <a href="https://gatebykey.com/"><img src="docs/banner.jpg" width="100%" alt="GateByKey VDS connector — Give apps access. Keep the keys."></a>
+</p>
 
-This repository covers the two parts that run on a customer's dedicated server.
+<p align="center">
+  <a href="https://gatebykey.com/#llm-demo"><strong>Try encrypted chat</strong></a> &nbsp; · &nbsp;
+  <a href="https://gatebykey.com/#demo"><strong>Try a checkout</strong></a> &nbsp; · &nbsp;
+  <a href="INSTALL.md">Install</a> &nbsp; · &nbsp;
+  <a href="OPERATIONS.md">Operations</a> &nbsp; · &nbsp;
+  <a href="SECURITY.md">Security</a>
+</p>
 
-1. [Host setup](setup.sh) installs an unprivileged service, prepares private state and provides a separate firewall activation step.
-2. [The node](gate_connector/selfhost.py) stores encrypted credentials, polls GateByKey over outbound HTTPS, checks signed operations against local policy and calls a provider. The application SDK and the hosted gateway are separate.
+**GateByKey VDS** lets your app call an AI model or create a checkout link without storing the provider's API key in your app or the hosted gateway. The connector runs on your own Debian 13 server and needs **no inbound port**.
 
-A provider credential can be entered at a private console or supplied in a sealed file. It is not a field in a relay response. The encrypted files and the private node key live on this machine. Read [SECURITY.md](SECURITY.md) before deployment.
+You decide which models, payment amounts and destinations your app can use. The connector checks each signed request against those rules before it uses a provider credential.
 
-## Scope of this release candidate
+> **[0.2.0-rc.5](VERSION) · Release candidate for public review.** Start with synthetic credentials. The two demos above run in your browser and make no live purchases or model calls.
 
-Start on a dedicated test machine. The [operations guide](OPERATIONS.md) covers release verification, backups, updates, rollback, restore and uncertain orders. Use synthetic credentials until you verify your own deployment and provider integration. A privileged VDS or hypervisor operator is outside the isolation boundary. Rule verification is periodic. Rehearse interrupted updates and off-node restore before relying on the service. Do not mix this tree with an older dashboard archive. The directory layout and commands differ. The dashboard archive also contains client code, while this tree only targets the self-managed VDS. No hosted components or working credentials are needed to run the tests.
+## How a request reaches the provider
 
-The service cannot install profiles sent by the relay. The operator authorizes each provider locally. The read-only service view of the credential directory is separate from the writable `runtime/journal.db`. This does not isolate a running process from secrets it must use.
+![Connection directions. Your app submits a signed job to GateByKey. Your VDS polls GateByKey and opens its own HTTPS connection to the provider.](docs/request-path.svg)
 
-## Inspect without changing the host
+1. **Your app signs** the operation, project, account, target node, request ID, expiry and input. For chat, it encrypts the prompt for the node first.
+2. **Your VDS polls** GateByKey over HTTPS. It verifies the signature, checks the local policy and reserves the attempt in its SQLite journal. The relay cannot install a new policy on this node.
+3. **Your VDS calls the provider** using the locally stored credential. It signs the reply and sends it back through the relay. Chat replies are encrypted for your app.
+
+| Operation | What you control on the VDS | What the relay can read |
+| --- | --- | --- |
+| [AI chat](gate_connector/chat.example.json) | Provider, model IDs, maximum output tokens and call count | Routing metadata. The prompt and model reply stay encrypted. |
+| [Stripe Checkout](gate_connector/stripe.example.json) | Amount per order, currencies, total per currency, return URLs and call count | Checkout order fields and the resulting link |
+| [BetaTransfer](gate_connector/beta.example.json) | The same limits plus the approved callback URL and supported currency precision | Checkout order fields and the resulting link |
+
+The model provider processes the prompt. The VDS holds the node key alongside encrypted credential files. A privileged VDS or hypervisor operator can access live secrets. Read the [trust model](SECURITY.md) before choosing a host.
+
+## Try it locally
+
+Run the tests without a GateByKey account, root access or provider keys. Use Linux with Git, Bash, Python 3.12+ and `venv`.
 
 ```sh
-bash setup.sh --plan
-bash setup.sh --stage ./preview
+git clone https://github.com/anshin000/gatebykey-vds.git
+cd gatebykey-vds
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r gate_connector/requirements-selfhost.txt
 python -m unittest discover -s tests -v
-python -m gate_connector.selfhost --help
+bash setup.sh --plan
 ```
 
-Staging writes files to a new directory. It does not activate services or a firewall. Tests use temporary identities, synthetic credentials and an in-memory relay. Use Python 3.12 or later.
+The tests use disposable identities and simulated providers. `--plan` prints the installation steps. To inspect the exact files the installer would place on the server, run `bash setup.sh --stage ./preview` with a new directory. Neither command starts a service or changes your firewall.
 
-On a clean checkout on Debian 13, run `bash tests/check-release.sh` with git, Python 3, python3-nacl, coreutils, shellcheck, nftables, systemd and openssh-client installed. It runs the unit suite, checks the staged units, builds and verifies a ZIP with an ephemeral test key and compares its installed files. [CI](.github/workflows/debian.yml) also runs the firewall test separately. No production key is used.
+**Ready for a test server?** Follow the [Debian 13 installation guide](INSTALL.md). You'll need a dedicated machine, static networking and a recovery console that works without SSH. Confirming lockdown disables SSH.
 
-On Linux, `bash tests/test_firewall.sh` exercises the filter in disposable network namespaces with two synthetic peers, using TCP test listeners. Run as an ordinary account with `iproute2`, `nftables`, `util-linux`, Bash and unprivileged user namespaces available. The test substitutes the mapped test UID for the service user. It never loads rules into the host namespace. The Python tests check the IPv6 rule output, while this network test exercises IPv4.
+## What happens when a payment times out?
 
-## Installation on a new test VDS
-
-This initial installer targets a fresh Debian 13 system with systemd, static network configuration and a working provider console. It is not an upgrade path for an existing installation. Use a disposable machine first. Do not copy the files over an existing state directory. Review the systemd units and [guard.nft](system/guard.nft) before running as root.
-
-1. Test the independent console and recovery boot path. Make sure local administrator login works without SSH. Confirm network configuration survives reboot without DHCP. Do not run on a shared host, router or container server.
-2. After [verifying the release](OPERATIONS.md#verify-the-release) on the server run `bash setup.sh --install` as root. The installer uses Debian packages, creates a dedicated service account and generates a new node key. This step leaves the firewall and SSH unchanged. Verify security updates are configured for your distribution.
-3. [Register a project](https://gatebykey.com/register/) and issue a one-time pairing code. On the VDS run the following commands as root, using the tenant and project UUID from the dashboard. Enter the code only at the hidden prompt. Compare the displayed public key with the one in the dashboard before accepting it.
-
-```sh
-cd /opt/gatebykey
-runuser -u gatebykey -- /usr/bin/python3 -EsB -m gate_connector.selfhost join TENANT PROJECT_UUID
-runuser -u gatebykey -- /usr/bin/python3 -EsB -m gate_connector.selfhost show
-```
-
-4. Adapt [chat](gate_connector/chat.example.json), [Stripe](gate_connector/stripe.example.json) or [BetaTransfer](gate_connector/beta.example.json). Replace all example domains. Verify the callback independently even when hosted by a separate payment processor. Use exact trusted origins, model IDs, amounts, currency and redirect addresses. Set a lifetime per-currency reservation ceiling using `max_total_minor` before first use. Keep the policy file free of secrets, root-owned and readable by the service user. Independently verify the application's public signing key. Run from `/opt/gatebykey` using an absolute policy path. Confirm the exact provider origin independently of the policy file. The command below illustrates an OpenAI API policy. Enter a test credential when prompted or add the sealed file path after the policy path, before the option.
-
-```sh
-runuser -u gatebykey -- /usr/bin/python3 -EsB -m gate_connector.selfhost trust ACCOUNT_UUID APP_PUBLIC /etc/gatebykey/policy.json --allow-origin https://api.openai.com
-runuser -u gatebykey -- /usr/bin/python3 -EsB -m gate_connector.selfhost check
-```
-
-5. As root, edit `/etc/gatebykey/network.json` (root-owned, mode 0600). Replace the DNS example with your actual resolver. List exact hosts that may follow DNS changes. Include the gateway and each active provider origin, excluding checkout redirects. This example assumes a chat grant for api.openai.com.
+Suppose your app may create ten checkout links, with a €20 limit per order and a €30 total. These four fields in a [payment policy](gate_connector/stripe.example.json) express the limits in cents.
 
 ```json
-{"dns":["192.0.2.53"],"https":[],"https_hosts":["gatebykey.com","api.openai.com"]}
+{
+  "currencies": ["EUR"],
+  "max_calls": 10,
+  "max_amount_minor": 2000,
+  "max_total_minor": { "EUR": 3000 }
+}
 ```
 
-For manual pins, omit the corresponding names and put **all** their addresses in `https`. Addresses in this field remain approved until removed. Use `bash /opt/gatebykey/setup.sh --network`. Inspect `/etc/gatebykey/guard.nft`. On first use it only prepares the file. Subsequent runs update a live table atomically. See [network operations](OPERATIONS.md#network-and-alerts).
+| Request | Node decision | Remaining EUR budget |
+| --- | --- | --- |
+| Order A for €19.90, provider response lost | Records `unknown` and keeps the reservation | €10.10 |
+| Same order, same ID | Returns `duplicate_unknown` without another provider call | €10.10 |
+| Order B for €19.90 | Rejects it before sending because it exceeds the total | €10.10 |
 
-6. From a tested **local recovery console**, run `bash /opt/gatebykey/setup.sh --lock`. Type `LOCK-VDS` to block new incoming TCP/UDP and forwarding for three minutes. The connector must complete a relay poll. Check the console and service. Run `bash /opt/gatebykey/setup.sh --confirm-lock` there within three minutes to enable protection at boot and mask SSH. Otherwise the trial ends and removes its table. To cancel immediately run `bash /opt/gatebykey/setup.sh --cancel-lock`. Never use SSH for activation.
-7. Verify `systemctl status gatebykey-guard gatebykey`, `nft list table inet gbk_node` and `ss -lntu` locally. Test with synthetic data from your project. Reboot while you have console access and check again. For incident response and recovery see [SECURITY.md](SECURITY.md).
+The budget counts **attempted checkout value** for the lifetime of the local grant. Creating a link does not confirm payment. A new ID means a new operation. [Reconcile an uncertain result](OPERATIONS.md#grants-orders-and-reconciliation) against provider records before authorizing a replacement.
 
-The agent accepts signed jobs via the GateByKey relay. To review the boundary, start with [polling](gate_connector/node.py), [operation checks](gate_connector/secure.py), [local policy](gate_connector/policy.py) and [provider execution](gate_connector/executor.py).
+## Operate and audit a node
 
-[Apache License 2.0](LICENSE)
+| I want to… | Start here |
+| --- | --- |
+| Verify an archive and pair a server | [Release verification](OPERATIONS.md#verify-the-release) · [Install and pair](INSTALL.md) |
+| Review the firewall and DNS policy | [Network guide](OPERATIONS.md#network-and-alerts) · [Rules](system/guard.nft) · [Live checks](system/netcheck.py) |
+| Trace a signed request | [Polling](gate_connector/node.py) → [Authorization](gate_connector/secure.py) → [Policy](gate_connector/policy.py) → [Execution](gate_connector/executor.py) |
+| Revoke a grant or investigate a timeout | [Reconciliation guide](OPERATIONS.md#grants-orders-and-reconciliation) · [Journal](gate_connector/ledger.py) |
+| Back up, upgrade or recover a server | [Maintenance](OPERATIONS.md#backup-and-update) · [Restore](OPERATIONS.md#restore-to-a-clean-vds) · [Before live use](OPERATIONS.md#before-using-live-credentials) |
+
+[![Check node](https://github.com/anshin000/gatebykey-vds/actions/workflows/debian.yml/badge.svg?branch=main)](https://github.com/anshin000/gatebykey-vds/actions/workflows/debian.yml)
+
+<details>
+<summary><strong>Reproduce the package and firewall checks</strong></summary>
+
+On a clean Debian 13 checkout, install Git, Python 3, `python3-nacl`, `coreutils`, ShellCheck, `nftables`, systemd and `openssh-client`. Run `bash tests/check-release.sh` to check the staged units, run the tests, build a ZIP, sign it with an ephemeral test key and compare its installed files with the checkout.
+
+Run `bash tests/test_firewall.sh` on Linux with `iproute2`, `nftables`, `util-linux`, Python 3 and permission to create user and network namespaces. The test uses a mapped UID and two disposable network namespaces. It exercises IPv4 traffic without installing rules in the host namespace. The Python suite also checks IPv6 rule generation.
+
+See the [GitHub Actions workflow](.github/workflows/debian.yml) and [lifecycle tests](tests/test_lifecycle.py).
+
+</details>
+
+This repository contains the installer and self-hosted node. The application SDK and hosted relay are separate. The dashboard bundle has a different layout. Keep the two installations separate.
+
+[Apache 2.0](LICENSE) · [Report a security issue privately](SECURITY.md#reporting-a-vulnerability) · [GateByKey](https://gatebykey.com/)

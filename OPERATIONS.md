@@ -16,7 +16,7 @@ cat release.pub >> allowed
 ssh-keygen -Y verify -f allowed -I gatebykey -n gatebykey-vds -s release.zip.sig < release.zip
 ```
 
-Stop on failure. Only after successful verification extract into a new directory with `python3 -m zipfile -e release.zip unpacked`. Review the sources. Follow the [installation steps](README.md) and pin the trusted key with `install -m644 /root/release/release.pub /etc/gatebykey/release.pub` after installation. Keep all release inputs root-owned and protected against modification. Never replace the pin using a file from a routine update. Record the version and release digest separately to avoid unintended downgrades. Signing authenticates bytes, not release freshness.
+Stop on failure. Only after successful verification extract into a new directory with `python3 -m zipfile -e release.zip unpacked`. Review the sources. Follow the [installation steps](INSTALL.md) and pin the trusted key with `install -m644 /root/release/release.pub /etc/gatebykey/release.pub` after installation. Keep all release inputs root-owned and protected against modification. Never replace the pin using a file from a routine update. Record the version and release digest separately to avoid unintended downgrades. Signing authenticates bytes, not release freshness.
 
 ## Network and alerts
 
@@ -53,7 +53,7 @@ node_admin pending
 node_admin pending --history
 ```
 
-Stop the service before changing grants. Revoke in the project, run `node_admin revoke ACCOUNT_UUID` and rotate the old provider credential. Re-authorize with `trust` as in the README. Check both local grant files, run `node_admin check`, reapply network approval and start the service. When the last grant is removed, leave it stopped. Clean up obsolete manual addresses. A request already in flight may have reached the provider. Reissuing the same account UUID retains all attempts and quota consumption. A different UUID starts a distinct quota. Back up after changes. If a revoke is interrupted, keep the service stopped and repeat it for the same ID. It removes any remaining half of a grant. A missing file emits an event.
+Stop the service before changing grants. Revoke in the project, run `node_admin revoke ACCOUNT_UUID` and rotate the old provider credential. Re-authorize with `trust` as in the [installation guide](INSTALL.md#4-authorize-one-provider). Check both local grant files, run `node_admin check`, reapply network approval and start the service. When the last grant is removed, leave it stopped. Clean up obsolete manual addresses. A request already in flight may have reached the provider. Reissuing the same account UUID retains all attempts and quota consumption. A different UUID starts a distinct quota. Back up after changes. If a revoke is interrupted, keep the service stopped and repeat it for the same ID. It removes any remaining half of a grant. A missing file emits an event.
 
 The preflight check accepts SQLite user_version 0 with the original attempts table and the known additive tables. Unknown versions, incompatible columns and unexpected statuses block activation. Preserve the journal and use a compatible release rather than resetting it. A failure to commit a provider result retains the original uncertain reservation. Reconciliation cannot reconstruct missing historical amounts.
 
@@ -112,7 +112,7 @@ If interrupted after staging, run `maintenance resume-restore` to complete the a
 maintenance approve-restore --verified-node EXPECTED_NODE_PUBLIC_KEY --grants-sha256 CURRENT_GRANT_DIGEST --reconciled
 ```
 
-This command checks identity, compares grants with the independent current digest and records operator acknowledgement by clearing the recovery hold. It cannot verify external provider history. Remove temporary decryption material, pin the release key independently, then repeat network configuration, trial, confirmation and reboot checks in the README. Verify previous order IDs remain reserved using synthetic data on an isolated rehearsal.
+This command checks identity, compares grants with the independent current digest and records operator acknowledgement by clearing the recovery hold. It cannot verify external provider history. Remove temporary decryption material, pin the release key independently, then repeat network configuration, trial, confirmation and [reboot checks](INSTALL.md#7-check-the-first-reboot). Verify previous order IDs remain reserved using synthetic data on an isolated rehearsal.
 
 ## Before using live credentials
 

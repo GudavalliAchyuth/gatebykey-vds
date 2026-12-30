@@ -25,4 +25,6 @@ Keep console access. Stop the node with `systemctl stop gatebykey` before local 
 
 If you must restore management access, use the independent console and establish a separate upstream firewall allowing only your management address first. Disable the node and guard with `systemctl disable --now gatebykey-watch.timer gatebykey gatebykey-guard`. The table stays active until reboot or explicit removal via `nft delete table inet gbk_node`. Restore only the management service you previously used after verifying its authentication and the upstream filter. Never flush unrelated firewall tables.
 
-Use **Security → Report a vulnerability** if the repository has private reporting enabled ([GitHub instructions](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability)). Otherwise report privately to the operator who supplied the deployment. Include the version and steps using synthetic data. Omit real credentials, packets, orders and logs from public reports.
+## Reporting a vulnerability
+
+Use **Security → Report a vulnerability** if the repository has private reporting enabled ([GitHub instructions](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/report-privately)). Otherwise report privately to the operator who supplied the deployment. Include the version and steps using synthetic data. Omit real credentials, packets, orders and logs from public reports.
