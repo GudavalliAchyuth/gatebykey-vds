@@ -52,6 +52,26 @@ class TestTool(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.bridge.invoke("checkout",{"prompt":"x"}), {"status":"invalid_input"})
         self.submit.assert_not_called()
 
+    async def test_unicode_prompt_at_char_limit(self):
+        prompt = "é" * 6000
+        self.assertEqual(len(prompt), 6000)
+        self.assertLessEqual(len(json.dumps(prompt, ensure_ascii=False).encode("utf-8")), 30000)
+        reply = await self.invoke(prompt=prompt)
+        self.assertEqual(reply["text"], "ok")
+        self.submit.assert_called_once()
+        self.assertEqual(self.submit.call_args.args[4]["messages"], [{"role": "user", "content": prompt}])
+
+    async def test_unicode_and_encoded_size_rejections(self):
+        over_chars = "é" * 6001
+        self.assertEqual(len(over_chars), 6001)
+        over_bytes = "\x00" * 5000 + "a"
+        self.assertLessEqual(len(over_bytes), 6000)
+        encoded_size = len(json.dumps(over_bytes, ensure_ascii=False).encode("utf-8"))
+        self.assertGreater(encoded_size, 30000)
+        for prompt in (over_chars, over_bytes):
+            self.assertEqual(await self.invoke(prompt=prompt), {"status": "invalid_input"})
+        self.submit.assert_not_called()
+
     async def test_modified_client_file_fails_closed(self):
         for key, value in (("node","ef"*32), ("url","https://example.com"), ("project",str(uuid4())),
                            ("account",str(uuid4())), ("tenant","other"), ("operation","stripe.checkout")):
