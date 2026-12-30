@@ -57,6 +57,17 @@ The [application-side MCP bridge](integrations/mcp/README.md) exposes one tool, 
 
 ![Connection directions. Your app submits a signed job to GateByKey. Your VDS polls GateByKey and opens its own HTTPS connection to the provider.](docs/request-path.svg)
 
+<details>
+<summary>Connection directions and data visible to the relay (text version)</summary>
+
+1. Your app connects to the GateByKey relay and submits a signed request.
+2. Your VDS opens an outbound HTTPS connection to poll the relay. The relay returns the request in the poll response. No inbound port is needed on the VDS.
+3. The VDS connects to the provider over HTTPS. The provider replies to the VDS, which signs the result and sends it back to the relay for your app to retrieve.
+
+For chat, the relay can read routing metadata. The prompt stays encrypted for the VDS and the model reply stays encrypted for your app. For checkout, the relay can read the order fields and the resulting checkout link.
+
+</details>
+
 1. **Your app signs** the operation, project, account, target node, request ID, expiry and input. For chat, it encrypts the prompt for the node first.
 2. **Your VDS polls** GateByKey over HTTPS. It verifies the signature, checks the local policy and reserves the attempt in its SQLite journal. The relay cannot install a new policy on this node.
 3. **Your VDS calls the provider** using the locally stored credential. It signs the reply and sends it back through the relay. Chat replies are encrypted for your app.
