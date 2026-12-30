@@ -38,11 +38,11 @@ class Controls(unittest.TestCase):
     def tearDown(self):
         self.network.assert_not_called()
 
-    def fixture(self, model="fixture"):
+    def fixture(self, model="fixture", max_tokens=8):
         route = dict(self.route, account=self.account, operation="chat", id=uuid4().hex,
                      expires_at=int(time.time()) + 60)
         del route["url"]
-        chat = dict(model=model, messages=[dict(role="user", content="fake-question")], max_tokens=8)
+        chat = dict(model=model, messages=[dict(role="user", content="fake-question")], max_tokens=max_tokens)
         box = secure.sealed_field(self.public, "request", {"route": route, "input": chat})
         intent = dict(route, input={"sealed": box})
         return dict(approval=secure.sign(self.signer, "intent", intent), job=secure.chat_job(intent))
@@ -56,6 +56,20 @@ class Controls(unittest.TestCase):
         self.assertEqual(node.deliver(packet, self.cfg, self.node_key), result)
         again = node.deliver(self.fixture(), self.cfg, self.node_key)
         self.assertEqual(again["data"]["result"]["status"], "quota_exhausted")
+        self.send.assert_called_once()
+
+    def test_exact_token_limit_is_allowed(self):
+        reply = node.deliver(self.fixture(max_tokens=16), self.cfg, self.node_key)
+        self.assertEqual(reply["data"]["result"]["status"], "completed")
+        self.send.assert_called_once()
+
+    def test_excess_tokens_do_not_consume_call_allowance(self):
+        denied = node.deliver(self.fixture(max_tokens=17), self.cfg, self.node_key)
+        self.assertEqual(denied["data"]["result"], {"status": "denied"})
+        self.send.assert_not_called()
+
+        allowed = node.deliver(self.fixture(max_tokens=16), self.cfg, self.node_key)
+        self.assertEqual(allowed["data"]["result"]["status"], "completed")
         self.send.assert_called_once()
 
     def test_policy_denial(self):
