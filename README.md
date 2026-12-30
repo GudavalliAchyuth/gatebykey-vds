@@ -22,7 +22,7 @@
 
 ## Integrate with Claude Code
 
-[All prompts in English](PROMPTS.md#en) · [Все промпты на русском](PROMPTS.md#ru) · [Move a key from .env](PROMPTS.md#move-a-key-from-env)
+[All prompts in English](PROMPTS.md#en) · [Все промпты на русском](PROMPTS.md#ru) · [Todos los prompts en español](PROMPTS.md#es) · [Move a key from .env](PROMPTS.md#move-a-key-from-env)
 
 ### GateByKey Free on your own VDS
 
