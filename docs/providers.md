@@ -1,5 +1,7 @@
 # Choose a provider on your VDS
 
+Main also supports [ContentGenerator](../GENERATION.md) through a sealed, owner-operated exchange. The table below describes the earlier release. Core compiles reviewed transport rules off-node. A worker validates local grants, applies those rules and contacts the pinned provider. Catalog records never supply executable plugins.
+
 [GateByKey Providers](https://github.com/anshin000/gatebykey-providers) maintains the public JSON records for the gateway and the VDS. The table links to the records in the [catalog release bundled with VDS 0.3.0-rc.2](https://github.com/anshin000/gatebykey-providers/releases/tag/v0.1.0-rc.2). The connector [checks the destination locally](../gate_connector/provider_catalog.py). A catalog change alone cannot enable a provider.
 
 Use one account and one independent credential per destination. The application signs the account ID. The relay cannot supply a provider URL or change which account was signed. The connector checks the local policy and the sealed destination binding before it sends a request. New grants also bind limits and other policy fields. Authorize a fresh grant to change them.

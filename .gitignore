@@ -116,3 +116,9 @@
 !/requirements-cloud.txt
 !/integrations/migrate/test_cloud.py
 !/WIF.md
+!/generation.py
+!/gate_connector/media.py
+!/gate_connector/transport.py
+!/gate_connector/plan_data.py
+!/tests/test_media.py
+!/GENERATION.md

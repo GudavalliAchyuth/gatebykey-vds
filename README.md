@@ -6,9 +6,9 @@
 
 **[Cloud Free · connect with Claude Code](INTEGRATIONS.md)** · [Промпт на русском](INTEGRATIONS.md#промпт-для-claude-code)
 
-Use your own provider account without running a server. Cloud supports text chat with OpenAI, MiniMax, Z.ai Coding, DeepSeek and ArliAI, plus one-time payment links with Stripe, BetaTransfer, OneCapital and NOWPayments. Enter your restricted credentials in the local owner window. The client encrypts them before upload. A Cloud worker can decrypt them during authorized operations. Your provider charges you directly.
+Use your own provider account without running a server. Cloud supports text chat with OpenAI, MiniMax, Z.ai Coding, DeepSeek and ArliAI, plus one-time payment links with Stripe, BetaTransfer, OneCapital and NOWPayments. [ContentGenerator](GENERATION.md) supports image and video jobs with separate owner approval. Enter your restricted credentials in the local owner window. The client encrypts them before upload. A Cloud worker can decrypt them during authorized operations. Your provider charges you directly.
 
-Choose [OpenAI WIF](WIF.md) to use your own OpenAI project without storing a provider key, or [try the simulator](CLOUD.md) without a provider account. The free beta accepts **16 users**. Each user can connect up to nine catalog integrations, plus one WIF project and one simulator. The same local Cloud profile shares one seat and a total of 10 attempts per minute and 5,000 per 24 hours. An idle integration disconnects after 30 days. Existing users can still add integrations when enrollment closes.
+Choose [OpenAI WIF](WIF.md) to use your own OpenAI project without storing a provider key, or [try the simulator](CLOUD.md) without a provider account. The free beta accepts **16 users**. Each user can connect up to ten catalog integrations, plus one WIF project and one simulator. The same local Cloud profile shares one seat and a total of 10 attempts per minute and 5,000 per 24 hours. An idle integration disconnects after 30 days. Existing users can still add integrations when enrollment closes.
 
 <p align="center">
   <a href="PROMPTS.md"><strong>Copy a prompt · Промпты</strong></a> &nbsp; · &nbsp;

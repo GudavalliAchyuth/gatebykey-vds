@@ -11,13 +11,12 @@ import ssl
 import time
 from contextlib import closing
 from pathlib import Path
-from urllib.parse import quote_plus, unquote
+from .transport import PLANS, authorize, filtered
 
 from . import ledger
 from .diagnostics import event
-from .provider_catalog import resolve
+from .provider_catalog import resolve, DEFAULTS
 from .policy import ID, decode, origin, project_response, require, validate
-from .signing import betatransfer_sign
 
 
 def _approved_connect(address, timeout, source_address):
@@ -97,50 +96,41 @@ def _reserve(db, job, limit, order, budgets=None):
     return None
 
 
-def _send(job, profile, fields, credentials, ca_file):
-    target = origin(profile["origin"])
-    context = ssl.create_default_context(cafile=ca_file)
-    key = credentials["api_key"]
-    require(type(key) is str and key.isascii() and len(key) >= 12 and key.isprintable())
-    require(not key.lower().startswith(("sk-keyguard-", "sk-gatebykey-")))
-    forbidden = [key]
-    path, body = resolve(profile)["path"], job["body"].encode("utf-8")
-    headers = {"Content-Type": job["content_type"], "Accept": "application/json"}
-    if job["operation"] == "betatransfer.checkout":
-        secret = credentials["api_secret"]
-        require(type(secret) is str and len(secret) >= 12)
-        sign = betatransfer_sign(fields, list(fields), secret)
-        path += "?token=" + quote_plus(key)
-        body += b"&sign=" + sign.encode("ascii")
-        forbidden.extend([secret, sign, quote_plus(key)])
-    else:
-        headers["Authorization"] = "Bearer " + key
-        if job["operation"] == "stripe.checkout":
-            # Keep the validated card-only form independent of account default API changes.
-            headers["Stripe-Version"] = "2025-03-31.basil"
-            headers["Idempotency-Key"] = job["id"]
+def _connection(target,ca_file):
+    return https_connection(target.hostname,target.port,context=ssl.create_default_context(cafile=ca_file),timeout=10)
 
-    with closing(https_connection(target.hostname, target.port, context=context, timeout=10)) as conn:
+
+def _exchange(target,ca_file,path,headers,body,deadline,method="POST",offset=None):
+    with closing(_connection(target,ca_file)) as conn:
         conn.connect()
-        # Check the actual TLS peer, not a second DNS lookup. No HTTP data sent yet.
-        peer = ipaddress.ip_address(conn.sock.getpeername()[0])
+        peer=ipaddress.ip_address(conn.sock.getpeername()[0])
         require(peer.is_global and not peer.is_multicast and not peer.is_reserved
-                and not getattr(peer, "ipv4_mapped", None))
-        require(time.time() < job["expires_at"])
-        conn.request("POST", path, body, headers)
+                and not getattr(peer,"ipv4_mapped",None))
+        require(time.time()<deadline)
+        conn.request(method,path,body,headers)
         with conn.getresponse() as response:
+            if offset is not None:
+                from .media import read_chunk
+                return read_chunk(response,offset,[headers["Authorization"].removeprefix("Bearer ")])
             if not 200 <= response.status < 300:
-                event("provider_http_error", status=response.status)
+                event("provider_http_error")
                 raise ValueError("Provider HTTP error")
-            raw = response.read(262_145)
-            require(len(raw) <= 262_144)
-    result = project_response(job["operation"], decode(raw.decode("utf-8")), profile)
-    output = json.dumps(result, ensure_ascii=False)
-    outputs = (output, unquote(output)) if job["operation"] != "chat" else (output,)
-    if any(json.dumps(value, ensure_ascii=False)[1:-1] in text for text in outputs for value in forbidden):
-        event("provider_response_filtered")
-        raise ValueError("Unsafe provider response")
-    return result
+            raw=response.read(262145)
+            require(len(raw)<=262144)
+    return decode(raw.decode("utf8"))
+
+
+def _send(job,profile,fields,credentials,ca_file):
+    target=origin(profile["origin"])
+    record=resolve(profile)
+    plan=PLANS[DEFAULTS[job["operation"]]]
+    plan=plan.get("legacy",plan)
+    path,headers,raw,blocked=authorize(plan,credentials,job["id"],fields,record["path"])
+    if job["operation"]=="chat":
+        raw=job["body"].encode("utf8")
+    reply=_exchange(target,ca_file,path,headers,raw,job["expires_at"])
+    result=project_response(job["operation"],reply,profile)
+    return filtered(result,blocked)
 
 
 def execute(raw, config, state_path, *, credential_reader, defer_completion=False):
@@ -165,7 +155,15 @@ def execute(raw, config, state_path, *, credential_reader, defer_completion=Fals
                 return {**reply, "status": status}
             reply["status"] = "unknown"
             reason = "provider_result_unknown"
-            result = _send(job, profile, fields, credentials, config.get("provider_ca"))
+            if job["operation"]=="media":
+                from .media import run
+                def call(host,path,headers,raw,deadline,**options):
+                    require("https://"+host==profile["origin"])
+                    return _exchange(origin(profile["origin"]),config.get("provider_ca"),path,headers,raw,deadline,**options)
+                result=run(PLANS[profile["provider"]],credentials,profile["policy"],fields,job["account"],
+                           config["node"],job["id"],job["expires_at"],db,call)
+            else:
+                result = _send(job, profile, fields, credentials, config.get("provider_ca"))
             reason = "journal_commit_unknown"
             if not defer_completion:
                 with db:
@@ -173,5 +171,5 @@ def execute(raw, config, state_path, *, credential_reader, defer_completion=Fals
             return {**reply, "status": "completed", "result": result}
     except Exception:
         event(reason)
-        # Even transport errors can include the full BetaTransfer URL with its token.
+        # Even transport errors can include a credential-bearing URL.
         return reply

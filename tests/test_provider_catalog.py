@@ -16,7 +16,7 @@ from uuid import uuid4
 from nacl.exceptions import BadSignatureError
 from nacl.signing import SigningKey
 
-from gate_connector import executor, node, secure, selfhost
+from gate_connector import executor, node, secure, selfhost, signing
 from gate_connector import provider_catalog as catalog
 
 
@@ -336,4 +336,4 @@ class CatalogBoundary(unittest.TestCase):
                 self.assertIn("sign", parse_qs(body.decode()))
                 wire = {key: values[0] for key, values in parse_qs(body.decode()).items()}
                 signature = wire.pop("sign")
-                self.assertEqual(signature, executor.betatransfer_sign(wire, list(wire), secret))
+                self.assertEqual(signature, signing.betatransfer_sign(wire, list(wire), secret))

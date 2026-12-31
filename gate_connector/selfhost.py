@@ -74,7 +74,7 @@ def trust(home, key, args):
                                      args.catalog_key, signature.read(65))
         profile["provider_record"] = dict(catalog[profile["provider"]])
     check_profile(profile)
-    if profile["operation"] != "chat":
+    if profile["operation"].endswith(".checkout"):
         from urllib.parse import urlsplit
         if len({urlsplit(profile[n]).hostname for n in ("success_url", "cancel_url", "callback_url")
                 if profile[n]}) > 1:
@@ -82,6 +82,9 @@ def trust(home, key, args):
     box = home / (account + ".box")
     policy = home / (account + ".policy.json")
     require(not box.exists() and not policy.exists())
+    from .provider_catalog import DEFAULTS
+    from .transport import key_names, PLANS
+    expected=key_names(PLANS[DEFAULTS[profile["operation"]]])
     if args.sealed:
         data = args.sealed.read_bytes()
         contents = open_credentials(key, data)
@@ -91,9 +94,8 @@ def trust(home, key, args):
         secrets = contents["credentials"]
     else:
         secrets = {"api_key": node.hidden("Provider API key")}
-        if profile["operation"] == "betatransfer.checkout":
-            secrets["api_secret"] = node.hidden("BetaTransfer signing secret")
-    expected = {"api_key", "api_secret"} if profile["operation"] == "betatransfer.checkout" else {"api_key"}
+        if "api_secret" in expected:
+            secrets["api_secret"] = node.hidden("Provider signing secret")
     require(type(secrets) is dict and set(secrets) == expected)
     data = seal(public, dict(project=config["project"], account=account, credentials=secrets,
                              binding=binding(profile)))
@@ -200,7 +202,7 @@ def main():
     checks = actions.add_parser("check")
     checks.add_argument("--archive", action="store_true")
     checks.add_argument("--reconciled", action="store_true")
-    for action in ("node-key", "show", "run", "once"):
+    for action in ("node-key", "show", "run", "once", "exchange"):
         actions.add_parser(action)
     join = actions.add_parser("join")
     join.add_argument("tenant")
@@ -241,6 +243,13 @@ def main():
     public = key.verify_key.encode().hex()
     if args.action == "check":
         check(home, public, archive=args.archive, reconciled=args.reconciled)
+    elif args.action=="exchange":
+        raw=sys.stdin.buffer.read(98305)
+        require(0<len(raw)<=98304)
+        packet=decode(raw.decode("utf8"))
+        require(packet["job"]["operation"]=="media")
+        reply=node.deliver(packet,node.base_config(home),key)
+        sys.stdout.buffer.write(encode(reply)+b"\n")
     elif args.action == "show":
         print("Public Ed25519:", public)
     elif args.action == "join":

@@ -59,11 +59,16 @@ def check_field(value):
 
 
 def chat_job(data):
+    require(data["operation"]=="chat")
+    return sealed_job(data)
+
+
+def sealed_job(data):
     """Only routable metadata goes to the relay. The VDS fills the body locally."""
-    require(data["operation"] == "chat" and set(data) == set(ROUTE) | {"input"})
+    require(data["operation"] in ("chat","media") and set(data) == set(ROUTE) | {"input"})
     require(type(data["input"]) is dict and set(data["input"]) == {"sealed"})
     check_field(data["input"]["sealed"])
-    path, content_type = PROFILES["chat"]
+    path, content_type = PROFILES[data["operation"]]
     return {**{k:data[k] for k in ROUTE if k != "node"}, "version":1, "method":"POST",
             "path":path, "content_type":content_type, "body":""}
 
@@ -82,10 +87,10 @@ def authorize(packet, config):
     require(ID.fullmatch(data["id"]) and job["operation"] == profile["operation"])
     require(type(data["expires_at"]) is int and time.time() < data["expires_at"] <= time.time() + 120)
     inputs = data["input"]
-    if job["operation"] == "chat":
-        require(job == chat_job(data))
+    if job["operation"] in ("chat","media"):
+        require(job == sealed_job(data))
         return config
-    require(job["operation"] in {"stripe.checkout", "betatransfer.checkout"})
+    require(job["operation"] in PROFILES and job["operation"].endswith(".checkout"))
     require(set(inputs) == {"amount_minor", "currency", "success_url", "cancel_url", "callback_url"})
     for field in ("success_url", "cancel_url", "callback_url"):
         require(inputs[field] == profile[field])
@@ -101,7 +106,7 @@ def execute_signed(packet, config, key, *, defer_completion=False):
         require(config["node"] == key.verify_key.encode().hex())
         local = authorize(packet, config)
         job = packet["job"]
-        if job["operation"] == "chat":
+        if job["operation"] in ("chat","media"):
             data = packet["approval"]["data"]
             box = open_credentials(key, check_field(data["input"]["sealed"]))
             require(box["format"] == CHAT_FORMAT and box["kind"] == "request"
@@ -121,7 +126,7 @@ def execute_signed(packet, config, key, *, defer_completion=False):
             return value["credentials"]
         outcome = execute(encode(job), local, local["state"], credential_reader=credentials,
                           defer_completion=defer_completion)
-        if job["operation"] == "chat":
+        if job["operation"] in ("chat","media"):
             # Never keep plaintext in the outgoing object, including on encryption failure.
             if outcome["status"] == "completed":
                 result = {"status":"unavailable"}

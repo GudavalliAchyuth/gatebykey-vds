@@ -31,7 +31,7 @@ def catalog():
     content = ast.literal_eval(node.body[-1].value)
     need(
         hashlib.sha256(content).hexdigest()
-        == "c4b359953753d71ea61cbcf8fa4679273ac9a03b21101e303dcb54fbe17bbcc2",
+        == "04c3e3bae4fa8c017c2b52a64070c052a5456a27322572e606a9d976bf1cde45",
         "catalog_changed",
     )
     return {p["id"]: p for p in json.loads(content)["providers"]}
@@ -78,7 +78,33 @@ def pins():
 def profile(args):
     record = PROVIDERS[args.provider]
     policy = {}
-    if record["protocol"] == "chat-v1":
+    if record["protocol"] == "generation-v1":
+        model = kind = "media"
+        maximum = 1
+        models = {k: getattr(args, k + "_model", None) for k in ("image", "video")}
+        models = {k: v for k, v in models.items() if v}
+        limit = getattr(args, "max_credits", 0)
+        daily = getattr(args, "daily_credits", 0)
+        approver = getattr(args, "approval_public", "")
+        need(
+            models
+            and all(
+                re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.:/-]{0,159}", v)
+                and v.lower() != "auto"
+                for v in models.values()
+            ),
+            "explicit_media_model_required",
+        )
+        need(
+            (limit == daily == 0 and not approver)
+            or (
+                1 <= limit <= daily <= 1000000
+                and re.fullmatch("[0-9a-f]{64}", approver)
+            ),
+            "approval_and_credit_limits_required",
+        )
+        policy = dict(models=models, limit=limit, daily=daily, approver=approver)
+    elif record["protocol"] == "chat-v1":
         need(
             args.model
             and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9/_.:-]{0,117}", args.model)
@@ -133,7 +159,17 @@ def options(config):
     record = PROVIDERS[config["provider"]]
     endpoint = record["host"] or "merchant.betatransfer.io"
     summary = endpoint + "  ·  " + config["model"] + "\n"
-    if config["policy"]:
+    if record["protocol"] == "generation-v1":
+        p = config["policy"]
+        summary += "\n".join(f"{k}: {v}" for k, v in p["models"].items())
+        summary += f"\nEstimate caps: {p['limit']} credits/job, {p['daily']}/24h"
+        summary += "\n" + (
+            "Approval key "
+            + hashlib.sha256(bytes.fromhex(p["approver"])).hexdigest()[:20]
+            if p["limit"]
+            else "Read only"
+        )
+    elif config["policy"]:
         p = config["policy"]
         summary += f"{p['currency']}  ≤ {p['maximum']} minor units\n" + "\n".join(
             p[k] for k in ("success_url", "cancel_url", "callback_url")
@@ -214,7 +250,23 @@ def invoke(ctx, body, order=None):
 
     sdk, (cfg, key, token, _) = ctx
     payment = cfg["operation"].endswith(".checkout")
-    if payment:
+    if cfg["operation"].endswith(".media"):
+        need(
+            type(body) is dict
+            and body.get("action")
+            in ("models", "status", "asset", "estimate", "generate"),
+            "check_media_action",
+        )
+        if body["action"] == "generate":
+            need(
+                type(order) is str
+                and re.fullmatch("[0-9a-f]{32}", order)
+                and "approval" in body,
+                "separate_approval_required",
+            )
+        else:
+            need(order is None, "unexpected_order")
+    elif payment:
         need(
             type(order) is str and re.fullmatch("[a-f0-9]{32}", order),
             "supply_stable_32_hex_order_id",
@@ -237,6 +289,8 @@ def invoke(ctx, body, order=None):
             "check_chat_policy",
         )
     route = {k: cfg[k] for k in ("node", "account", "project", "operation", "tenant")}
+    if cfg["operation"].endswith(".media") and body["action"] == "generate":
+        route["operation"] = cfg["provider"] + ".generate"
     route.update(expires_at=int(time.time()) + 90, id=order or uuid4().hex)
     secret = sdk.seal(cfg["node"], dict(route=route, body=body))
     need(len(secret) <= 42000, "payload_too_large")
@@ -312,10 +366,39 @@ def run(args):
         key = sdk.private(home / "app.key")
         token = sdk.decode(read(home / "binding.json", private=True).decode())["token"]
         ctx = sdk, (config, key, token, None)
-        if args.action == "invoke":
+        if args.action in ("invoke", "plan", "submit-approved"):
             raw = sys.stdin.buffer.read(42001)
             need(0 < len(raw) <= 42000, "payload_too_large")
-            return invoke(ctx, sdk.decode(raw.decode()), args.order)
+            body = sdk.decode(raw.decode())
+            if args.action != "invoke":
+                need(
+                    config["operation"].endswith(".media") and args.order is None,
+                    "media_binding_required",
+                )
+                if args.action == "submit-approved":
+                    need(
+                        set(body) == {"body", "order"}
+                        and body["body"]["action"] == "generate",
+                        "signed_request_required",
+                    )
+                    return invoke(ctx, body["body"], body["order"])
+                need(
+                    set(body)
+                    in (
+                        {"type", "model", "prompt"},
+                        {"type", "model", "prompt", "duration_seconds"},
+                    ),
+                    "invalid_plan",
+                )
+                spec = {k: v for k, v in body.items() if k != "prompt"}
+                quote = invoke(ctx, dict(spec, action="estimate"))["result"]
+                return dict(
+                    account=config["account"],
+                    node=config["node"],
+                    request=dict(body, action="generate"),
+                    quote=quote,
+                )
+            return invoke(ctx, body, args.order)
         if args.action == "revoke":
             cloud.revoke(ctx, bridge=Channel)
             connect.cleanup(home)
@@ -350,6 +433,8 @@ def main():
             "register",
             "check",
             "invoke",
+            "plan",
+            "submit-approved",
             "rotate",
             "renew",
             "daily-on",
@@ -367,6 +452,11 @@ def main():
         "order",
     ):
         parser.add_argument("--" + field)
+    parser.add_argument("--image-model")
+    parser.add_argument("--video-model")
+    parser.add_argument("--max-credits", type=int, default=0)
+    parser.add_argument("--daily-credits", type=int, default=0)
+    parser.add_argument("--approval-public", default="")
     parser.add_argument("--max-minor", type=int)
     parser.add_argument("--max-tokens", type=int, default=256)
     parser.add_argument("--max-calls", type=int)
@@ -381,7 +471,10 @@ def main():
         }
     print(json.dumps(result, allow_nan=False))
     return (
-        0 if result["state"] in ("connected", "verified", "completed", "revoked") else 2
+        0
+        if "quote" in result
+        or result["state"] in ("connected", "verified", "completed", "revoked")
+        else 2
     )
 
 

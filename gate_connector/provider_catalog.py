@@ -7,11 +7,12 @@ from types import MappingProxyType
 from .provider_data import DATA, SHA256
 
 CHAT = "chat-v1"
-DEFAULTS = {"chat": "openai", "stripe.checkout": "stripe", "betatransfer.checkout": "betatransfer"}
+DEFAULTS = {"media":"contentgenerator", "chat": "openai", "stripe.checkout": "stripe", "betatransfer.checkout": "betatransfer"}
 # A catalog update alone must never redirect an existing credential.
 PINS = {
     "arliai": ("chat-v1", "api.arliai.com", "/v1/chat/completions"),
     "betatransfer": ("betatransfer-checkout-v1", None, "/api/payment"),
+    "contentgenerator": ("generation-v1", "contentgenerator.aigirlfactory.com", "/api/gf/generation-api/v1"),
     "deepseek": ("chat-v1", "api.deepseek.com", "/chat/completions"),
     "minimax": ("chat-v1", "api.minimax.io", "/v1/chat/completions"),
     "nowpayments": ("nowpayments-invoice-v1", "api.nowpayments.io", "/v1/invoice"),
@@ -46,6 +47,10 @@ def validate_record(item):
     code = item.get("id")
     _check(type(code) is str and re.fullmatch(r"[a-z][a-z0-9-]{1,39}", code))
     keys = {"schema", "id", "name", "version", "status", "host", "path", "protocol"}
+    if code == "contentgenerator":
+        keys.add("operations")
+        paths = json.dumps(item["operations"], sort_keys=True, separators=(",", ":")).encode()
+        _check(hashlib.sha256(paths).hexdigest() == "85e181cc77c9fc48cea1995eccde9611a89d256f8c576a355e438e446c730ac6")
     if code in ("stripe", "betatransfer"):
         keys.add("checkout_host")
         _check(item.get("checkout_host") == ("checkout.stripe.com" if code == "stripe" else None))
@@ -90,7 +95,7 @@ CHAT_BASES = MappingProxyType({
 
 def profiles():
     # The signed v1 chat wire path is stable, independent of the final HTTPS path.
-    return {op: (CATALOG[k]["path"], "application/json" if op == "chat" else "application/x-www-form-urlencoded")
+    return {op: (CATALOG[k]["path"], "application/json" if op in ("chat","media") else "application/x-www-form-urlencoded")
             for op, k in DEFAULTS.items()}
 
 
@@ -99,6 +104,7 @@ def resolve(profile):
     operation = profile["operation"]
     default = DEFAULTS[operation]
     code = profile.get("provider", default)
+    if operation=="media":_check("provider" in profile)
     if "provider_record" in profile:
         item = validate_record(profile["provider_record"])
         _check(item["id"] == code and code not in PINS and item["protocol"] == CHAT)
@@ -114,7 +120,7 @@ def resolve(profile):
             host = profile["origin"][8:]
             _dns(host)
             _check(host not in RESERVED or host == "merchant.betatransfer.io")
-        if operation != "chat":
+        if operation.endswith(".checkout"):
             if item["checkout_host"] is None:
                 _check(profile["checkout_origin"].startswith("https://"))
                 _dns(profile["checkout_origin"][8:])

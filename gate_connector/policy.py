@@ -61,23 +61,14 @@ def _payment(job, config, profile):
     pairs = parse_qsl(job["body"], keep_blank_values=True, strict_parsing=True, errors="strict", max_num_fields=16)
     form = _unique(pairs)
     require(urlencode(form) == job["body"])
-    success, cancel = config["success_url"], config["cancel_url"]
-    if job["operation"] == "stripe.checkout":
-        expected = {
-            "mode": "payment", "success_url": success, "cancel_url": cancel,
-            "payment_method_types[0]": "card", "metadata[order_id]": job["id"],
-            "line_items[0][quantity]": "1", "line_items[0][price_data][currency]": currency.lower(),
-            "line_items[0][price_data][unit_amount]": str(amount),
-            "line_items[0][price_data][product_data][name]": "Payment",
-        }
-    else:
-        expected = {
-            "orderId": job["id"], "amount": f"{amount // 100}.{amount % 100:02d}", "currency": currency,
-            "urlResult": config["callback_url"], "urlSuccess": success, "urlFail": cancel,
-            "locale": "en", "fullCallback": "1", "user_comment": "Payment",
-        }
-        # The provider signs ordered form values. Never let the peer choose sign_fields.
-        require(list(form) == list(expected))
+    from .transport import PLANS, render
+    from .provider_catalog import DEFAULTS
+    template=PLANS[DEFAULTS[job["operation"]]]["legacy"]
+    policy=dict(currency=currency, maximum=profile["max_amount_minor"],success_url=config["success_url"],
+                cancel_url=config["cancel_url"],callback_url=config.get("callback_url",""))
+    expected={k:str(v) for k,v in render(template,policy,dict(amount_minor=amount,currency=currency),job["id"]).items()}
+    if template.get("ordered"):
+        require(list(form)==list(expected))
     require(form == expected)
     return form
 
@@ -97,7 +88,13 @@ def validate(job, config):
     require(len(job["body"].encode("utf-8")) <= 32_768)
     origin(profile["origin"])
     resolve(profile)
-    fields = _chat(job["body"], profile) if operation == "chat" else _payment(job, config, profile)
+    if operation=="media":
+        from .transport import PLANS
+        from .media import validate as media_validate
+        fields=decode(job["body"])
+        media_validate(fields,profile["policy"],PLANS[profile["provider"]])
+    else:
+        fields = _chat(job["body"], profile) if operation == "chat" else _payment(job, config, profile)
     return profile, fields
 
 
@@ -108,18 +105,7 @@ def project_response(operation, payload, profile):
         usage = {k: payload["usage"][k] for k in ("prompt_tokens", "completion_tokens")}
         require(all(type(v) is int and 0 <= v < 10**9 for v in usage.values()))
         return {"text": message["content"], "usage": usage}
-    # Only the approved hosted checkout URL leaves the node, never provider metadata.
-    require(payload.get("status") in ("open", "success", "pending"))
-    url = payload["url"]
+    from .transport import checkout_url, PLANS
+    from .provider_catalog import DEFAULTS
     origin(profile["checkout_origin"])
-    require(url.startswith(profile["checkout_origin"] + "/"))
-    suffix=url[len(profile["checkout_origin"]):]
-    require(len(suffix)<=8192 and not suffix.startswith("//"))
-    if operation=="stripe.checkout" and "#" in suffix:
-        match = re.fullmatch(r"/([cg])/pay/(cs_[a-zA-Z0-9_]+)#[a-zA-Z0-9%_+=.-]+", suffix)
-        require(match is not None)
-        if match[1] == "g" or "id" in payload:
-            require(payload.get("id") == match[2])
-    else:
-        require(re.fullmatch(r"/[A-Za-z0-9_/-]+", suffix))
-    return {"checkout_url": url}
+    return checkout_url(PLANS[DEFAULTS[operation]]["legacy"],payload,profile["checkout_origin"])

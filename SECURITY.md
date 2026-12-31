@@ -2,6 +2,8 @@
 
 ## Cloud Free
 
+[ContentGenerator](GENERATION.md) defaults to read-only. Keep the independent approval key on a trusted device outside the application. Check the exact prompt, binding and estimated credits before signing. A signed estimate does not lock the provider price. The worker verifies paid requests after opening the encrypted input. A compromised worker with a decrypted provider key could bypass these checks. Use provider-side spending controls.
+
 The owner enters provider credentials and TOTP codes in a local window. The client encrypts the credentials to the allocated worker identity and sends the code to a separate approval service in its own encrypted envelope. Cloud stores sealed credentials in OpenBao. The worker decrypts them for validation and permitted requests. A privileged operator, a compromised worker during a grant or an attacker on the owner desktop may access live secrets. Use scoped credentials and provider spending limits. A stolen application signing key and token can authorize permitted calls. Revoke at GateByKey and at the provider. Backups can retain earlier encrypted state. [WIF](WIF.md) uses short-lived tokens instead. [Simulator mode](CLOUD.md) uses disposable values.
 
 The local profile signing key authorizes new bindings for one user. Keep it separate from source code. Each binding has independent signing material, an encrypted credential and its own authenticator entry. Workloads of the same user share a worker identity and rolling limits. Separate customers must use separate profiles.

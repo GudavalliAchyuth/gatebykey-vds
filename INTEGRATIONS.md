@@ -16,7 +16,7 @@ Connect this project's supported providers to GateByKey Cloud Free using https:/
 
 Свой VDS не нужен. Ключ вводит владелец, только в локальном окне. Клиент шифрует его до отправки. Cloud хранит шифротекст в OpenBao и отдельно проверяет разрешение на каждый запрос. Обработчик Cloud получает доступ к расшифрованному ключу провайдера и данным во время проверки или выполнения операции. Секреты приложения для подписи остаются у вас. Расходы у провайдера оплачиваете вы. Для OpenAI есть [WIF](WIF.md). [Имитатор](CLOUD.md) работает без ключей.
 
-**16 пользователей, до девяти интеграций у каждого.** В одном профиле можно дополнительно подключить один проект OpenAI WIF и один имитатор. Например, DeepSeek и Stripe в одном приложении или в двух разных проектах занимают одно место. После первых 16 подтверждённых профилей закрывается только регистрация новых пользователей.
+**16 пользователей, до десяти интеграций у каждого.** В одном профиле можно дополнительно подключить один проект OpenAI WIF и один имитатор. Например, DeepSeek и Stripe в одном приложении или в двух разных проектах занимают одно место. После первых 16 подтверждённых профилей закрывается только регистрация новых пользователей.
 
 Клиент создаёт локальный профиль при первом подключении. Чтобы добавить интеграцию, запускайте клиент от имени того же пользователя ОС с тем же домашним каталогом. Сохраните файл `~/.gatebykey/cloud-owner.key` в защищённом месте. Не передавайте его в чат и не добавляйте в проект. С другим профилем Cloud распознает вас как нового пользователя. Каждая интеграция получает свой ключ подписи, токен и запись в приложении-аутентификаторе. Отзыв одной привязки не отключает остальные.
 
@@ -24,9 +24,11 @@ Connect this project's supported providers to GateByKey Cloud Free using https:/
 
 ## One user, multiple integrations
 
-Cloud Free admits the first 16 verified users. A signed local profile identifies one user across project directories. Each user gets up to nine simultaneous catalog bindings, one WIF binding and one simulator binding. Adding or removing an integration does not consume another seat. Existing users can add integrations even when enrollment pauses. Each integration has its own app signing key, token, authenticator entry, policy and revocation.
+Cloud Free admits the first 16 verified users. A signed local profile identifies one user across project directories. Each user gets up to ten simultaneous catalog bindings, one WIF binding and one simulator binding. Adding or removing an integration does not consume another seat. Existing users can add integrations even when enrollment pauses. Each integration has its own app signing key, token, authenticator entry, policy and revocation.
 
 Use the same OS user and home directory to add integrations. The client automatically uses `~/.gatebykey/cloud-owner.key` to sign enrollment only. Keep that key private and backed up. A fresh home without it creates a different profile. Do not share a profile across unrelated users or commit it to source control. The owner key alone cannot call a provider or restore a lost application key.
+
+[ContentGenerator API](GENERATION.md) поддерживает генерацию изображений и видео. Начните с режима без списаний. Для платного задания владелец подтверждает конкретный запрос и смету отдельной подписью.
 
 ## Operations
 
@@ -37,14 +39,15 @@ Use the same OS user and home directory to add integrations. The client automati
 | `betatransfer` | Payment link via merchant.betatransfer.io | API key and API secret, payment system |
 | `onecapital` | Order with payment link | Customer details required |
 | `nowpayments` | Hosted invoice | API key |
+| `contentgenerator` | [Models, estimates, text to image or video, job status and files](GENERATION.md) | Read-only by default. Separate owner approval for each paid request. |
 
-This is the reviewed [catalog](https://github.com/anshin000/gatebykey-providers/tree/v0.1.0-rc.2) for the beta. New entries require a reviewed transport and destination. Model availability and provider-specific requirements vary. The beta was tested with simulated responses. It does not expose arbitrary HTTP, streaming, tools, payouts or refunds.
+This is the reviewed [catalog](https://github.com/anshin000/gatebykey-providers/tree/main) for the beta. New entries require a reviewed transport and destination. Model availability and provider-specific requirements vary. The beta was tested with simulated responses. It does not expose arbitrary HTTP, streaming, tools, payouts or refunds.
 
 ## Agent procedure
 
 1. From a stopped source checkout with a rollback point, inspect supported call sites only. Never read credentials, QR codes, screens, clipboard, process environments or private state. Use an existing verified connector checkout outside the app or clone https://github.com/anshin000/gatebykey-vds.git into a new private directory there. Set gbk to its absolute path. Record its commit. Use a dedicated Linux desktop environment with Python 3.12+, Tk, X and Git. Install the pinned client dependencies in a dedicated virtual environment using `python -m pip install --only-binary=:all: -r "$gbk/requirements-cloud.txt"`. Use its absolute Python path and the absolute path to the checkout throughout. Never replace the public pins.
 2. Keep the same provider, model and operation. If the project needs unsupported behavior, report it before registration. Get the owner's payment limits, return and callback URLs if not already specified. Never infer a live merchant, order or spend limit. Use a dedicated restricted credential per binding. Set spending limits with the provider. A call quota does not cap the invoice.
-3. From the app root, register once per approved provider. Use the same private Cloud profile for all registrations. Never read or replace its key. The examples below use sample values. The user confirms on the desktop with Google Authenticator. No real request goes to the provider during setup. Do not retry failed enrollment automatically.
+3. For ContentGenerator follow [the generation guide](GENERATION.md) and stop after the non-billable setup. Never create or use the owner approval key for them. From the app root, register once per approved provider. Use the same private Cloud profile for all registrations. Never read or replace its key. The examples below use sample values. The user confirms on the desktop with Google Authenticator. No real request goes to the provider during setup. Do not retry failed enrollment automatically.
 
 ```sh
 python -IB "$gbk/catalog.py" register deepseek --model deepseek-chat --max-tokens 256
