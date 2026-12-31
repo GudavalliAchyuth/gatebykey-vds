@@ -19,6 +19,7 @@ from uuid import UUID, uuid4
 SDK_HASH = "c7d87e836c0264bd77949dd9761006ed75c37600ea0e8cfbb3260e4cbd90f249"
 BASE = "https://gatebykey.com"
 CLOUD_BASE = BASE + "/cloud-beta"
+WIF_BASE = BASE + "/cloud-wif"
 TOOL = "gatebykey_chat"
 ROUTE = ("project", "account", "tenant", "node")
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["prompt"],
@@ -51,7 +52,23 @@ def verified_sdk(root):
     return hashlib.sha256(archive.read_bytes()).hexdigest() == SDK_HASH
 
 
-def cloud_exchange(*, action=None, body=None, token=None):
+def cloud_exchange(*, action=None, body=None, token=None, wif=False,catalog=False):
+    # The coordinated backup can briefly stop the router. Only replay a public GET.
+    for delay in (0, 3, 5, 8):
+        if delay:
+            time.sleep(delay)
+        try:
+            return _cloud_exchange(action=action,body=body,token=token,wif=wif,catalog=catalog)
+        except HTTPError as exc:
+            if action is not None or exc.code not in (502,503,504) or delay==8:
+                raise
+
+
+def _cloud_exchange(*,action,body,token,wif,catalog):
+    require(not (catalog and wif))
+    prefix = "/cloud-integrations" if catalog else "/cloud-wif" if wif else "/cloud-beta"
+    if wif or catalog:
+        require(not any(os.environ.get(k) for k in ("SSLKEYLOGFILE", "SSL_CERT_FILE", "SSL_CERT_DIR")))
     # HTTPS only. Never follow a redirect with a client token.
     # The SDK digest and both signing identities are pinned separately.
     context = ssl.create_default_context()
@@ -60,7 +77,7 @@ def cloud_exchange(*, action=None, body=None, token=None):
     try:
         if action is None:
             require(body is None and token is None)
-            conn.request("GET", "/cloud-beta/connect/sdk.zip")
+            conn.request("GET", prefix + "/connect/sdk.zip")
             limit = 500000
         else:
             require(action in ("register", "submit", "result", "check", "revoke","activate","rotate","renew"))
@@ -71,13 +88,13 @@ def cloud_exchange(*, action=None, body=None, token=None):
                 headers["Authorization"] = "Bearer " + token
             else:
                 require(token is None)
-            conn.request("POST", "/cloud-beta/relay/" + action + "/", body, headers)
+            conn.request("POST", prefix + "/relay/" + action + "/", body, headers)
             limit = 98304
         with conn.getresponse() as r:
             raw = r.read(limit + 1)
             require(len(raw) <= limit)
             if r.status != 200:
-                raise HTTPError(CLOUD_BASE, r.status, "Cloud refused request", {}, io.BytesIO(raw))
+                raise HTTPError(BASE + prefix, r.status, "Cloud refused request", {}, io.BytesIO(raw))
             return raw
     finally:
         conn.close()
@@ -94,7 +111,7 @@ def load_sdk(root, home=None, *, cloud=False):
         protected(home, directory=True)
         protected(home / "client.json")
         config = json.loads((home / "client.json").read_text(encoding="utf-8-sig"))
-        if config.get("tier") == "cloud-sandbox" or config.get("url") == CLOUD_BASE:
+        if config.get("tier") in ("cloud-sandbox","cloud-wif") or config.get("url") in (CLOUD_BASE,WIF_BASE):
             require(root == home / "sdk")
             cloud = True
 
@@ -119,8 +136,8 @@ def read_config(home, sdk):
     protected(home, directory=True)
     protected(home / "client.json")
     config = sdk.decode((home / "client.json").read_text(encoding="utf-8-sig"))
-    if config.get("tier") == "cloud-sandbox":
-        require(config.get("url") == CLOUD_BASE and "lease" not in config)
+    if config.get("tier") in ("cloud-sandbox","cloud-wif"):
+        require(config.get("url") == (WIF_BASE if config["tier"]=="cloud-wif" else CLOUD_BASE) and "lease" not in config)
         require(config["tenant"] == "cloud-" + config["project"])
     else:
         require(config.get("url") == BASE and config["tenant"] != "cloud-" + config["project"])
@@ -162,20 +179,30 @@ def configure(home, sdk, node, model, maximum):
 
 
 def transport_options(config, signer, sdk):
-    if config.get("tier") != "cloud-sandbox":
+    if config.get("tier") not in ("cloud-sandbox","cloud-wif"):
         return {}
 
     def send(base, action, packet, token):
-        require(base == CLOUD_BASE and action in ("submit", "result"))
+        wif=config["tier"]=="cloud-wif"
+        require(base == (WIF_BASE if wif else CLOUD_BASE) and action in ("submit", "result"))
         if action == "result":
             require(set(packet) == {"ref"})
             packet = sdk.sign(signer, "gbk-cloud-result-v1", dict(
                 node=config["node"], account=config["account"],
                 expires=int(time.time()) + 60, ref=packet["ref"],
             ))
+        if wif:
+            return WifBridge.cloud_call(sdk, action, packet, token)
         return cloud_call(sdk, action, packet, token)
 
     return {"transport": send}
+
+
+class WifBridge:
+    @staticmethod
+    def cloud_call(sdk, action, packet, token=None):
+        raw=cloud_exchange(action=action,body=sdk.encode(packet),token=token,wif=True)
+        return sdk.decode(raw.decode())
 
 
 class Bridge:

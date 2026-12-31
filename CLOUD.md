@@ -1,4 +1,8 @@
-# GateByKey Cloud Free · Open beta
+# Cloud Free simulator
+
+For real provider accounts use [Cloud Free integrations](INTEGRATIONS.md) or [OpenAI WIF](WIF.md). For an explicit simulator request, follow this page. Its registration uses the same 16-slot cohort.
+
+Для работы со своим ключом откройте [Cloud Free](INTEGRATIONS.md#промпт-для-claude-code) или [OpenAI WIF](WIF.md). Ниже описан имитатор. Он занимает место в общей группе из 16 подключений.
 
 Try a Python chat integration without a server or a provider account. **Simulator only.** A successful call always returns `GBK_CLOUD_TEST_OK`. No model runs and there are no model charges. Only use a disposable source-only development copy with synthetic messages. Never submit production data, provider credentials or personal information.
 
@@ -12,7 +16,7 @@ Connect this disposable Python project to GateByKey Cloud Free using https://git
 
 ## Промпт для Claude Code
 
-Бесплатная открытая бета работает на имитаторе. Реальные ключи и данные пользователей не нужны. Нужен Linux с графическим сеансом, Git, Python 3.12+, Tk и Google Authenticator на телефоне. Откройте в Claude Code чистую тестовую копию проекта без секретов. Отключите демонстрацию экрана и доступ агента к экрану.
+В этом режиме используется имитатор. Реальные ключи и данные пользователей не нужны. Нужен Linux с графическим сеансом, Git, Python 3.12+, Tk и Google Authenticator на телефоне. Откройте в Claude Code чистую тестовую копию проекта без секретов. Отключите демонстрацию экрана и доступ агента к экрану.
 
 ```text
 Подключи GateByKey Cloud Free к этой тестовой копии Python-проекта по https://github.com/anshin000/gatebykey-vds/blob/main/CLOUD.md. Только имитатор. Зарегистрируй проект, дождись моего подтверждения в локальном окне и проверь подключение. Не читай секреты и не запрашивай ключи или коды.

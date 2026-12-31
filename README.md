@@ -2,9 +2,13 @@
   <a href="https://gatebykey.com/"><img src="docs/banner.jpg" width="100%" alt="GateByKey VDS connector — Give apps access. Keep the keys."></a>
 </p>
 
-<p align="center"><strong>Let apps call AI models and create checkout links while provider keys stay on your own server.</strong></p>
+<p align="center"><strong>Let apps call AI models and create checkout links without putting provider keys in app code.</strong></p>
 
-**[Try Cloud Free with one prompt →](CLOUD.md)** The open beta accepts 16 test projects. Use a disposable Python project on a Linux desktop with Python 3.12+, Git, Tk and an X display. Confirm locally with an authenticator app. The simulator always returns `GBK_CLOUD_TEST_OK` without calling a model. [Промпт на русском](CLOUD.md#промпт-для-claude-code).
+**[Cloud Free · connect with Claude Code](INTEGRATIONS.md)** · [Промпт на русском](INTEGRATIONS.md#промпт-для-claude-code)
+
+Use your own provider account without running a server. Cloud supports text chat with OpenAI, MiniMax, Z.ai Coding, DeepSeek and ArliAI, plus one-time payment links with Stripe, BetaTransfer, OneCapital and NOWPayments. Enter your restricted credentials in the local owner window. The client encrypts them before upload. A Cloud worker can decrypt them during authorized operations. Your provider charges you directly.
+
+Choose [OpenAI WIF](WIF.md) to use your own OpenAI project without storing a provider key, or [try the simulator](CLOUD.md) without a provider account. The free beta accepts the first 16 bindings across modes. The limits are 10 attempts per minute and 5,000 per 24 hours. An inactive binding disconnects after 30 days.
 
 <p align="center">
   <a href="PROMPTS.md"><strong>Copy a prompt · Промпты</strong></a> &nbsp; · &nbsp;
@@ -38,6 +42,8 @@
 
 | What you want to do | Start here | What you need |
 | --- | --- | --- |
+| Use your provider credentials without a VDS | [Cloud Free](INTEGRATIONS.md) | Linux desktop, Python 3.12+, Authenticator and a restricted provider credential. |
+| Connect an OpenAI project by federation | [OpenAI WIF](WIF.md) | Project administration and an owner-approved paid probe. |
 | Test a Python integration without a VDS or provider key | [Cloud Free](CLOUD.md) | A test project, a Linux desktop and local confirmation. Use the `main` branch. The [VDS v0.3.0-rc.2 archive](https://github.com/anshin000/gatebykey-vds/releases/tag/v0.3.0-rc.2) predates the simulator. |
 | Call one fixed OpenAI model from Python on your own infrastructure | [Free](FREE.md) | Your own VDS, an OpenAI key and a supported Linux project. Machine registration needs no dashboard login. You pay for server and model usage. |
 | Set up the same type of chat on an existing rental or Studio node | [Connect preview](CONNECT.md) | The project owner approves the app in the dashboard and the operator authorizes its profile. A live test call may incur charges. |

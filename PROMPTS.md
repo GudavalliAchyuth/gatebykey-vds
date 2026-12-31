@@ -4,7 +4,13 @@
 
 ## EN
 
-**[Cloud Free open beta](CLOUD.md)** for a disposable project without a VDS. Simulator only. Confirm in the local window.
+**[Cloud Free with your own credentials](INTEGRATIONS.md)** · [OpenAI WIF](WIF.md)
+
+```text
+Connect this project's supported providers to GateByKey Cloud Free using https://github.com/anshin000/gatebykey-vds/blob/main/INTEGRATIONS.md. Identify providers from code without accessing secrets. Replace direct calls with signed Cloud calls and verify storage without paid requests or payments. I will enter credentials and codes in the local window. Never inspect the screen, clipboard, environment files or binding files.
+```
+
+**[Cloud Free simulator](CLOUD.md)** for a disposable project without a VDS. Simulator only. Confirm in the local window.
 
 ```text
 Connect this disposable Python project to GateByKey Cloud Free using https://github.com/anshin000/gatebykey-vds/blob/main/CLOUD.md. Simulator only. Register the project, wait for me to confirm in the local window and verify the connection. Never read credentials or request keys or codes.
@@ -83,7 +89,13 @@ edit the project, revoke access or call a model.
 
 ## RU
 
-**[Cloud Free без VDS](CLOUD.md)** для тестовой копии проекта. Только имитатор. Подтвердите подключение в локальном окне.
+**[Cloud Free с вашими ключами](INTEGRATIONS.md)** · [OpenAI WIF](WIF.md)
+
+```text
+Подключи нужные этому проекту интеграции через GateByKey Cloud Free по https://github.com/anshin000/gatebykey-vds/blob/main/INTEGRATIONS.md. Найди провайдеров по коду без доступа к секретам. Замени прямые вызовы на подписанные вызовы Cloud и проверь хранение без платных запросов и платежей. Я сам введу ключи и коды в локальном окне. Не читай экран, буфер обмена, .env и файлы привязки.
+```
+
+**[Имитатор Cloud Free](CLOUD.md)** для тестовой копии проекта. Только имитатор. Подтвердите подключение в локальном окне.
 
 ```text
 Подключи GateByKey Cloud Free к этой тестовой копии Python-проекта по https://github.com/anshin000/gatebykey-vds/blob/main/CLOUD.md. Только имитатор. Зарегистрируй проект, дождись моего подтверждения в локальном окне и проверь подключение. Не читай секреты и не запрашивай ключи или коды.

@@ -106,6 +106,13 @@
 !/owner.py
 !/authority.pub
 !/cloud.pub
+!/wif-router.pub
+!/wif-authority.pub
+!/catalog-router.pub
+!/catalog-authority.pub
+!/catalog.py
+!/INTEGRATIONS.md
 !/CLOUD.md
 !/requirements-cloud.txt
 !/integrations/migrate/test_cloud.py
+!/WIF.md

@@ -10,9 +10,11 @@
 
 ### Can I try GateByKey without a server or a key?
 
-Yes. [Cloud Free](CLOUD.md) returns the fixed string `GBK_CLOUD_TEST_OK`. Use a disposable project and synthetic input. A successful check confirms the simulator connection. It tells you nothing about a live model’s answer or a real payment. The [offline policy demo](examples/agent-policy/README.md) shows a local approval and a refusal without a GateByKey account.
+Yes. [The simulator](CLOUD.md) returns the fixed string `GBK_CLOUD_TEST_OK`. Use a disposable project and synthetic input. A successful check confirms the simulator connection. It tells you nothing about a live model’s answer or a real payment. The [offline policy demo](examples/agent-policy/README.md) shows a local approval and a refusal without a GateByKey account.
 
 ### What do I need for a real request and who pays?
+
+[Cloud Free](INTEGRATIONS.md) supports customer credentials without a VDS. Its worker can decrypt the credential. [OpenAI WIF](WIF.md) uses short-lived access tokens. The provider bills your own project.
 
 [GateByKey Free](FREE.md) connects a supported Python app to OpenAI text chat through your own VDS. You pay for your server and provider usage. [Connect](CONNECT.md) covers an existing rental or Studio node. Check [current pricing](https://gatebykey.com/pricing/) before renting. A setup probe against a real model can incur charges.
 

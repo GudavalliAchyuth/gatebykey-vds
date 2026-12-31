@@ -35,6 +35,26 @@ class TestTool(unittest.IsolatedAsyncioTestCase):
     def invoke(self, **args):
         return self.bridge.invoke(server.TOOL, args)
 
+    def test_wif_rejects_tls_debug_and_trust_overrides(self):
+        for key in ("SSLKEYLOGFILE", "SSL_CERT_FILE", "SSL_CERT_DIR"):
+            with self.subTest(key=key), patch.dict(server.os.environ, {key:"/unused"}, clear=True):
+                with patch.object(server.ssl, "create_default_context") as context:
+                    with self.assertRaises(ValueError):
+                        server.cloud_exchange(wif=True)
+                    with self.assertRaises(ValueError):
+                        server.cloud_exchange(catalog=True)
+                    context.assert_not_called()
+
+    def test_only_sdk_get_retries_during_backups(self):
+        outage=server.HTTPError("https://gatebykey.com",502,"unavailable",{},None)
+        with patch.object(server.time,"sleep"), patch.object(server,"_cloud_exchange",side_effect=[outage,b"ok"]) as fn:
+            self.assertEqual(server.cloud_exchange(catalog=True),b"ok")
+            self.assertEqual(fn.call_count,2)
+        with patch.object(server,"_cloud_exchange",side_effect=outage) as fn:
+            with self.assertRaises(server.HTTPError):
+                server.cloud_exchange(action="submit",catalog=True)
+            fn.assert_called_once()
+
     async def test_fixed_request_and_fresh_identifiers(self):
         for _ in range(2):
             reply = await self.invoke(prompt="hello")

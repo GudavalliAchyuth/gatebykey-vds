@@ -1,8 +1,12 @@
 # GateByKey integration for Claude Code
 
-This guide is for a user who explicitly asks to integrate an existing **Python text chat app** using this GitHub link. When maintaining the connector itself, follow CONTRIBUTING.md. Do not install anything just because you read this file.
+Follow the owner’s requested mode. Cloud supports signed chat and checkout calls. When maintaining the connector itself, follow CONTRIBUTING.md. Do not install anything just because you read this file.
 
-**Cloud Free / Cloud beta requests** use [CLOUD.md](CLOUD.md) only. This is a disposable simulator with local owner confirmation. Never collect a provider key, access the screen or switch to a live provider.
+**Cloud with customer credentials** uses [INTEGRATIONS.md](INTEGRATIONS.md). Use the local owner dialog and never read private state. If the owner has not chosen a provider or a mode, clarify before live registration.
+
+**Explicit OpenAI WIF requests** use [WIF.md](WIF.md) only. One owner-confirmed paid probe is required. Never change trust pins or switch to an API key.
+
+**Explicit Cloud simulator requests** use [CLOUD.md](CLOUD.md) only. This is a disposable simulator with local owner confirmation. Never collect a provider key, access the screen or switch to a live provider.
 
 ## One prompt from the app directory
 

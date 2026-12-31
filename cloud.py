@@ -1,4 +1,4 @@
-"""Free cloud sandbox. Synthetic credentials and simulated calls only."""
+"""Cloud simulator by default. WIF requires explicit selection and separate trust pins."""
 
 import argparse
 import ast
@@ -24,7 +24,35 @@ BASE = runtime.bridge.CLOUD_BASE
 FIELD = "OPENAI_API_KEY"
 
 
-def rpc(sdk, action, config, key, token, **extra):
+def channel(config):
+    if config["tier"] == "cloud-wif":
+        return runtime.bridge.WifBridge
+    return runtime.bridge
+
+
+def wif_options(args, profile=None):
+    if not getattr(args, "wif", False):
+        return {}
+    budget = (
+        dict(
+            day_cents=args.day_cents,
+            month_cents=args.month_cents,
+            request_micros=args.request_micros,
+        )
+        if args.action in ("register", "budget")
+        else None
+    )
+    if budget:
+        need(
+            0 < args.day_cents <= 500
+            and args.day_cents <= args.month_cents <= 3000
+            and 0 < args.request_micros <= 10000,
+            "budget_limits",
+        )
+    return dict(federation=dict(pin=args.pin, budget=budget, profile=profile))
+
+
+def rpc(sdk, action, config, key, token, *, bridge=None, **extra):
     fields = dict(
         account=config["account"],
         node=config["node"],
@@ -32,7 +60,7 @@ def rpc(sdk, action, config, key, token, **extra):
         **extra,
     )
     packet = sdk.sign(key, "gbk-cloud-" + action + "-v1", fields)
-    reply = runtime.bridge.cloud_call(sdk, action, packet, token)
+    reply = (bridge or channel(config)).cloud_call(sdk, action, packet, token)
     data = sdk.verify(config["node"], "gbk-cloud-" + action + "-receipt-v1", reply)
     need(
         data["node"] == config["node"] and data["request"] == sdk.digest(packet),
@@ -41,7 +69,7 @@ def rpc(sdk, action, config, key, token, **extra):
     return data
 
 
-def storage(ctx):
+def storage(ctx, *, bridge=None):
     from gate_connector.secure import open_credentials
 
     sdk, (config, key, token, _) = ctx
@@ -53,6 +81,7 @@ def storage(ctx):
         key,
         token,
         challenge=sdk.seal(config["node"], nonce).hex(),
+        bridge=bridge,
     )
     need(
         result["status"] == "active"
@@ -61,10 +90,10 @@ def storage(ctx):
     )
 
 
-def revoke(ctx):
+def revoke(ctx, *, bridge=None):
     sdk, (config, key, token, _) = ctx
     need(
-        rpc(sdk, "revoke", config, key, token)["status"] == "revoked",
+        rpc(sdk, "revoke", config, key, token, bridge=bridge)["status"] == "revoked",
         "check_revocation",
     )
 
@@ -73,10 +102,34 @@ def archive():
     return runtime.bridge.cloud_exchange()
 
 
+def verify_binding(sdk, packet, answer, temporary, *, pin=None):
+    data = packet["data"]
+    anchor, signer, project, account = (
+        data[k] for k in ("node", "signer", "project", "account")
+    )
+    allocation = sdk.verify(anchor, "gbk-cloud-allocation-v1", answer)
+    receipt = allocation["receipt"]
+    node = receipt["data"]["node"]
+    proof = sdk.verify(node, "gbk-cloud-register-receipt-v1", receipt)
+    need(
+        allocation["request"] == proof["request"] == sdk.digest(packet)
+        and node not in (signer, anchor)
+        and proof["status"] == "pending"
+        and proof["tenant"] == "cloud-" + project
+        and proof["account"] == account
+        and proof["project"] == project,
+        "wrong_cloud_binding",
+    )
+    secret = owner.pairing(sdk, temporary, proof, packet, pin=pin)
+    return node, proof, secret
+
+
 def provision(args, root, home, index):
+    wif = getattr(args, "wif", False)
+    minimum = 1 if wif else 2
     need(
         1 <= args.max_tokens <= 4096
-        and (args.max_calls is None or 2 <= args.max_calls <= 5000),
+        and (args.max_calls is None or minimum <= args.max_calls <= 5000),
         "invalid_limits",
     )
     snapshot, plan = connect.inspect(root, FIELD, args.max_tokens)
@@ -90,9 +143,20 @@ def provision(args, root, home, index):
             "custom_provider_review_required",
         )
     need(re.fullmatch(r"[a-zA-Z0-9_.:-]{1,120}", plan["model"]), "unsupported_model")
-    owner.authority()
+    if wif:
+        need(
+            plan["model"] == "gpt-6-luna" and args.max_tokens <= 256,
+            "wif_requires_gpt_6_luna",
+        )
+        wif_options(args)
+    else:
+        owner.authority()
     need(bool(os.environ.get("DISPLAY")), "owner_desktop_required")
-    sdk = connect.load(home, install=True, pinned_archive=archive())
+    sdk = connect.load(
+        home,
+        install=True,
+        pinned_archive=runtime.bridge.cloud_exchange(wif=True) if wif else archive(),
+    )
     key = sdk.SigningKey.generate()
     temporary = sdk.SigningKey.generate()
     signer = key.verify_key.encode().hex()
@@ -105,7 +169,7 @@ def provision(args, root, home, index):
         project=project,
         account=account,
         node=args.anchor,
-        provider="simulator",
+        provider="openai-wif" if wif else "simulator",
         expires=int(time.time()) + 90,
         model=plan["model"],
         max_tokens=args.max_tokens,
@@ -114,7 +178,9 @@ def provision(args, root, home, index):
     )
     packet = sdk.sign(key, "gbk-cloud-register-v1", data)
     try:
-        answer = runtime.bridge.cloud_call(sdk, "register", packet)
+        answer = (runtime.bridge.WifBridge if wif else runtime.bridge).cloud_call(
+            sdk, "register", packet
+        )
     except HTTPError as exc:
         if exc.code == 409:
             raise Review("cloud_free_registration_paused") from None
@@ -123,24 +189,13 @@ def provision(args, root, home, index):
         raise Review("sandbox_registration_unconfirmed") from None
     except Exception:
         raise Review("sandbox_registration_unconfirmed") from None
-    allocation = sdk.verify(args.anchor, "gbk-cloud-allocation-v1", answer)
-    receipt = allocation["receipt"]
-    node = receipt["data"]["node"]
-    proof = sdk.verify(node, "gbk-cloud-register-receipt-v1", receipt)
-    need(
-        allocation["request"] == proof["request"] == sdk.digest(packet)
-        and node not in (signer, args.anchor)
-        and proof["status"] == "pending"
-        and proof["tenant"] == "cloud-" + project
-        and proof["account"] == account
-        and proof["project"] == project,
-        "wrong_cloud_binding",
+    node, proof, secret = verify_binding(
+        sdk, packet, answer, temporary, pin=args.pin if wif else None
     )
-    secret = owner.pairing(sdk, temporary, proof, packet)
     del temporary
     config = dict(
-        url=BASE,
-        tier="cloud-sandbox",
+        url=runtime.bridge.WIF_BASE if wif else BASE,
+        tier="cloud-wif" if wif else "cloud-sandbox",
         project=project,
         tenant=proof["tenant"],
         account=account,
@@ -159,16 +214,25 @@ def provision(args, root, home, index):
     ctx = runtime.context(home, home / "sdk")
     emit(index, dict(binding=home.name, anchor=args.anchor), mode=0o600, new=True)
     try:
-        until = owner.confirm(ctx, "activate", runtime.bridge, secret)
+        profile = proof["attestation"]["data"]["federation"] if wif else None
+        until = owner.confirm(
+            ctx, "activate", channel(config), secret, **wif_options(args, profile)
+        )
         del secret
         storage(ctx)
         reply = runtime.request(
             ctx,
             model=plan["model"],
             max_tokens=min(8, args.max_tokens),
-            messages=[{"role": "user", "content": "Synthetic check"}],
+            messages=[
+                {
+                    "role": "user",
+                    "content": "Reply only OK." if wif else "Synthetic check",
+                }
+            ],
         )
-        need(reply.choices[0].message.content == "GBK_CLOUD_TEST_OK", "fixture_failed")
+        text = reply.choices[0].message.content
+        need(bool(text.strip()) if wif else text == "GBK_CLOUD_TEST_OK", "probe_failed")
         connect.activate(root, home, dict(key_name=FIELD), snapshot, lambda: None)
     except (Exception, KeyboardInterrupt) as error:
         try:
@@ -187,7 +251,7 @@ def provision(args, root, home, index):
         valid_until=until,
         daily_confirmation=until is not None,
         lifetime_limit=args.max_calls,
-        provider="simulator",
+        provider="openai-wif" if wif else "simulator",
         test_probe="passed",
         files=plan["files"],
         calls=plan["calls"],
@@ -212,7 +276,10 @@ def locked(args, root):
         runtime.bridge.protected(home, directory=True)
         ctx = runtime.context(home, home / "sdk")
         config = ctx[1][0]
-        need(config["tier"] == "cloud-sandbox", "wrong_service")
+        need(
+            config["tier"] == ("cloud-wif" if args.wif else "cloud-sandbox"),
+            "wrong_service",
+        )
         if args.action == "revoke":
             revoke(ctx)
             if (
@@ -226,13 +293,16 @@ def locked(args, root):
             return dict(state="revoked", source_changed=False)
         need(read(marker) == name.encode(), "interrupted_setup_review_or_revoke")
         app.integrate(root, FIELD, check=True)
-        if args.action in ("rotate", "renew", "daily-on", "daily-off"):
+        if args.action in ("rotate", "renew", "daily-on", "daily-off", "budget"):
             daily = {"daily-on": True, "daily-off": False}.get(args.action)
             until = owner.confirm(
                 ctx,
-                "renew" if daily is not None else args.action,
-                runtime.bridge,
+                "renew"
+                if daily is not None or args.action == "budget"
+                else args.action,
+                channel(config),
                 daily=daily,
+                **wif_options(args),
             )
             storage(ctx)
             return dict(
@@ -247,7 +317,7 @@ def locked(args, root):
         return dict(
             state="already_configured",
             storage="verified",
-            provider="simulator",
+            provider="openai-wif" if args.wif else "simulator",
             test_probe="not_requested",
         )
     need(args.action == "register", "missing_registration")
@@ -270,7 +340,28 @@ def run(args):
         and sys.dont_write_bytecode,
         "run_posix_python_3_12_with_-IB",
     )
-    args.anchor = Path(__file__).resolve().with_name("cloud.pub").read_text().strip()
+    args.wif = getattr(args, "wif", False)
+    need(args.action != "budget" or args.wif, "wif_only")
+    if args.wif:
+        root = Path(__file__).resolve().parent
+        need(
+            (root / "wif-router.pub").is_file()
+            and (root / "wif-authority.pub").is_file(),
+            "wif_not_configured",
+        )
+        args.anchor = (root / "wif-router.pub").read_text().strip()
+        args.pin = (root / "wif-authority.pub").read_text().strip()
+        need(
+            re.fullmatch("[0-9a-f]{64}", args.pin)
+            and args.pin != args.anchor
+            and args.pin != owner.authority()
+            and args.anchor != (root / "cloud.pub").read_text().strip(),
+            "invalid_wif_pins",
+        )
+    else:
+        args.anchor = (
+            Path(__file__).resolve().with_name("cloud.pub").read_text().strip()
+        )
     need(re.fullmatch("[0-9a-f]{64}", args.anchor), "trusted_router_pin_required")
     if args.action == "register":
         need(
@@ -317,16 +408,30 @@ def main():
             "renew",
             "daily-on",
             "daily-off",
+            "budget",
         ),
     )
-    cli.add_argument("--max-tokens", type=int, default=1024)
+    cli.add_argument("--wif", action="store_true")
+    cli.add_argument("--day-cents", type=int, default=500)
+    cli.add_argument("--month-cents", type=int, default=3000)
+    cli.add_argument("--request-micros", type=int, default=10000)
+    cli.add_argument("--max-tokens", type=int, default=None)
     cli.add_argument(
         "--max-calls",
         type=int,
-        help="Optional lifetime limit, 2–5000 calls including the probe. Default is rolling limits only.",
+        help="Lifetime limit including the probe. 2–5000 calls, or 1 for a WIF probe only. Default is rolling limits only.",
     )
     try:
-        result = run(cli.parse_args())
+        args = cli.parse_args()
+        if args.action == "budget":
+            required = {"--day-cents", "--month-cents", "--request-micros"}
+            need(
+                required <= {arg.split("=", 1)[0] for arg in sys.argv[1:]},
+                "all_budget_limits_required",
+            )
+        if args.max_tokens is None:
+            args.max_tokens = 256 if args.wif else 1024
+        result = run(args)
     except Review as exc:
         result = dict(state="review_required", reason=str(exc))
     except Exception:

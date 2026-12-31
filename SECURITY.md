@@ -1,5 +1,11 @@
 # Trust and recovery
 
+## Cloud Free
+
+The owner enters provider credentials and TOTP codes in a local window. The client encrypts the credentials to the allocated worker identity and sends the code to a separate approval service in its own encrypted envelope. Cloud stores sealed credentials in OpenBao. The worker decrypts them for validation and permitted requests. A privileged operator, a compromised worker during a grant or an attacker on the owner desktop may access live secrets. Use scoped credentials and provider spending limits. A stolen application signing key and token can authorize permitted calls. Revoke at GateByKey and at the provider. Backups can retain earlier encrypted state. [WIF](WIF.md) uses short-lived tokens instead. [Simulator mode](CLOUD.md) uses disposable values.
+
+## Your VDS
+
 Use a dedicated server. Review the installer and source through a trusted channel. Keep system updates, DNS, clock synchronization and the provider recovery console under your control.
 
 * **At rest.** Each credential file is encrypted to the node. The same server holds the node key. This is file-based storage. A privileged VDS or hypervisor operator can access live secrets. Keep private state and backups out of version control.
