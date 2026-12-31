@@ -13,6 +13,23 @@ from integrate import Review, runtime
 
 
 class BetaTests(unittest.TestCase):
+    def test_mode_is_bound_to_owner_proof(self):
+        from types import SimpleNamespace
+
+        sdk = SimpleNamespace(
+            seal=lambda pin, data: b"sealed",
+            sign=lambda key, name, data: dict(data=data),
+        )
+        cfg = dict(account="test", node="test", project="example")
+        for daily in (True, False):
+            with patch.object(sdk, "seal", return_value=b"sealed") as seal:
+                packet = owner.request(
+                    (sdk, (cfg, None, None, None)), "renew", "123456", None, daily
+                )
+                self.assertIs(packet["authorization"]["data"]["daily"], daily)
+                self.assertIs(seal.call_args.args[1]["daily"], daily)
+                self.assertNotIn("code", packet["authorization"]["data"])
+
     def test_denies_non_fixture_before_upload(self):
         with patch.object(runtime.bridge, "cloud_call") as send:
             with self.assertRaises(Review):

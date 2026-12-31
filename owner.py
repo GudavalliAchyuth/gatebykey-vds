@@ -51,7 +51,7 @@ def uri(secret, project):
     )
 
 
-def ask(action, cfg, secret=None):
+def ask(action, cfg, secret=None, daily=None):
     """Use a native private window. Never fall back to stdout, argv, stdin or a remote QR service."""
     import os
     import tkinter as tk
@@ -76,6 +76,7 @@ def ask(action, cfg, secret=None):
             self.destroy()
 
     need(action in ACTIONS and (action == "activate") == bool(secret), "invalid_action")
+    need(daily is None or (type(daily) is bool and action == "renew"), "invalid_policy")
     result = []
     root = Dialog()
     root.title("GateByKey Cloud · " + action)
@@ -99,18 +100,49 @@ def ask(action, cfg, secret=None):
     label(
         {
             "activate": msg("Connect a project", "Подключить проект"),
-            "renew": msg("Renew access", "Продлить доступ"),
+            "renew": msg("Renew access", "Продлить доступ")
+            if daily is None
+            else (
+                msg("Enable daily approval", "Включить подтверждение раз в сутки")
+                if daily
+                else msg(
+                    "Disable daily approval", "Отключить подтверждение раз в сутки"
+                )
+            ),
             "rotate": msg("Rotate test credential", "Заменить тестовый ключ"),
         }[action],
         18,
         "bold",
     )
     label(
-        msg("Project ", "Проект ")
-        + cfg["project"][:12]
-        + msg("   ·   Up to 24 hours", "   ·   До 24 часов"),
+        msg("Project ", "Проект ") + cfg["project"][:12],
         10,
     )
+    choice = None
+    if action == "activate":
+        choice = tk.BooleanVar(master=root, value=False)
+        tk.Checkbutton(
+            frame,
+            variable=choice,
+            onvalue=True,
+            offvalue=False,
+            anchor="w",
+            bg="#faf7f2",
+            fg="#42243a",
+            font=("DejaVu Sans", 10),
+            text=msg(
+                "Require a fresh code every 24 hours",
+                "Запрашивать новый код каждые 24 часа",
+            ),
+        ).pack(fill="x")
+    if daily is False:
+        label(
+            msg(
+                "Calls will continue without a daily code. Quotas still apply.",
+                "Приложение сможет работать без ежедневного кода. Лимиты сохранятся.",
+            ),
+            10,
+        )
     if secret:
         label(
             msg(
@@ -182,7 +214,7 @@ def ask(action, cfg, secret=None):
         if action != "renew":
             value = "gbk-synthetic-" + secrets.token_urlsafe(32)
         otp.delete(0, "end")
-        result.append((code, value))
+        result.append((code, value, choice.get() if choice is not None else daily))
         root.destroy()
 
     tk.Button(
@@ -213,7 +245,7 @@ def ask(action, cfg, secret=None):
     return result[0]
 
 
-def request(ctx, action, code, value):
+def request(ctx, action, code, value, daily=None):
     sdk, (cfg, key, token, _) = ctx
     need(action in ACTIONS and re.fullmatch("[0-9]{6}", code), "owner_required")
     sealed = b""
@@ -239,6 +271,9 @@ def request(ctx, action, code, value):
         expires=int(time.time()) + 75,
         digest=hashlib.sha256(sealed).hexdigest(),
     )
+    if daily is not None:
+        need(type(daily) is bool and action in ("renew", "activate"), "invalid_policy")
+        attrs["daily"] = daily
     proof = sdk.seal(
         authority(), dict(**attrs, action=action, project=cfg["project"], code=code)
     ).hex()
@@ -246,16 +281,24 @@ def request(ctx, action, code, value):
     return dict(authorization=auth, sealed=sealed.hex())
 
 
-def confirm(ctx, action, bridge, secret=None):
+def confirm(ctx, action, bridge, secret=None, *, daily=None):
     sdk, (cfg, key, token, _) = ctx
     try:
-        packet = request(ctx, action, *ask(action, cfg, secret))
+        code, value, chosen = ask(action, cfg, secret, daily)
+        packet = request(ctx, action, code, value, chosen)
         signed = bridge.cloud_call(sdk, action, packet, token)
         receipt = sdk.verify(cfg["node"], "gbk-cloud-" + action + "-receipt-v1", signed)
         approval = sdk.verify(authority(), "gbk-cloud-owner-v1", receipt["approval"])
         until = approval["valid_until"]
         need(
-            type(until) is int and int(time.time()) < until <= int(time.time()) + 86520,
+            (
+                until is None
+                or (
+                    type(until) is int
+                    and int(time.time()) < until <= int(time.time()) + 86520
+                )
+            )
+            and (chosen is None or chosen == (until is not None)),
             "expired_approval",
         )
         need(

@@ -74,7 +74,11 @@ def archive():
 
 
 def provision(args, root, home, index):
-    need(1 <= args.max_tokens <= 4096 and 2 <= args.max_calls <= 1000, "invalid_limits")
+    need(
+        1 <= args.max_tokens <= 4096
+        and (args.max_calls is None or 2 <= args.max_calls <= 5000),
+        "invalid_limits",
+    )
     snapshot, plan = connect.inspect(root, FIELD, args.max_tokens)
     need(snapshot[0] and not snapshot[2], "fresh_test_copy_required")
     for _, before, _, _ in snapshot[0]:
@@ -112,6 +116,8 @@ def provision(args, root, home, index):
     try:
         answer = runtime.bridge.cloud_call(sdk, "register", packet)
     except HTTPError as exc:
+        if exc.code == 409:
+            raise Review("cloud_free_registration_paused") from None
         if exc.code == 429:
             raise Review("beta_full_or_rate_limited_try_later") from None
         raise Review("sandbox_registration_unconfirmed") from None
@@ -179,6 +185,8 @@ def provision(args, root, home, index):
         client_encrypted=True,
         authenticator="confirmed",
         valid_until=until,
+        daily_confirmation=until is not None,
+        lifetime_limit=args.max_calls,
         provider="simulator",
         test_probe="passed",
         files=plan["files"],
@@ -218,14 +226,21 @@ def locked(args, root):
             return dict(state="revoked", source_changed=False)
         need(read(marker) == name.encode(), "interrupted_setup_review_or_revoke")
         app.integrate(root, FIELD, check=True)
-        if args.action in ("rotate", "renew"):
-            until = owner.confirm(ctx, args.action, runtime.bridge)
+        if args.action in ("rotate", "renew", "daily-on", "daily-off"):
+            daily = {"daily-on": True, "daily-off": False}.get(args.action)
+            until = owner.confirm(
+                ctx,
+                "renew" if daily is not None else args.action,
+                runtime.bridge,
+                daily=daily,
+            )
             storage(ctx)
             return dict(
                 state="approved",
                 operation=args.action,
                 authenticator="confirmed",
                 valid_until=until,
+                daily_confirmation=until is not None,
                 storage="verified",
             )
         storage(ctx)
@@ -293,10 +308,23 @@ def main():
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument(
-        "action", choices=("register", "check", "revoke", "rotate", "renew")
+        "action",
+        choices=(
+            "register",
+            "check",
+            "revoke",
+            "rotate",
+            "renew",
+            "daily-on",
+            "daily-off",
+        ),
     )
     cli.add_argument("--max-tokens", type=int, default=1024)
-    cli.add_argument("--max-calls", type=int, default=100)
+    cli.add_argument(
+        "--max-calls",
+        type=int,
+        help="Optional lifetime limit, 2–5000 calls including the probe. Default is rolling limits only.",
+    )
     try:
         result = run(cli.parse_args())
     except Review as exc:
