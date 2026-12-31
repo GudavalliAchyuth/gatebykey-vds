@@ -1,4 +1,4 @@
-"""Native owner confirmation for simulator and OpenAI WIF. No model callbacks."""
+"""Native owner confirmation for Cloud credentials, simulator and OpenAI WIF. No model callbacks."""
 
 import hashlib
 import json
@@ -377,6 +377,35 @@ def ask(action, cfg, secret=None, daily=None, *, federation=None, catalog=None):
         bg="#faf7f2",
         fg="#50243e",
     ).pack()
+    # Keep the pairing code, policy and the confirmation controls reachable on laptops.
+    root.update_idletasks()
+    height = frame.winfo_reqheight()
+    available = max(240, root.winfo_screenheight() - 110)
+    if height > available:
+        width = frame.winfo_reqwidth()
+        frame.pack_forget()
+        view = tk.Canvas(
+            root, width=width, height=available, bg="#faf7f2", highlightthickness=0
+        )
+        bar = tk.Scrollbar(root, orient="vertical", command=view.yview)
+        view.configure(yscrollcommand=bar.set, scrollregion=(0, 0, width, height))
+        bar.pack(side="right", fill="y")
+        view.pack(side="left")
+        view.create_window(0, 0, anchor="nw", window=frame)
+        root.bind("<Button-4>", lambda e: view.yview_scroll(-1, "units"))
+        root.bind("<Button-5>", lambda e: view.yview_scroll(1, "units"))
+        root.bind("<Next>", lambda e: view.yview_scroll(1, "pages"))
+        root.bind("<Prior>", lambda e: view.yview_scroll(-1, "pages"))
+
+        def visible(event):
+            y = event.widget.winfo_y()
+            if y < view.canvasy(0) or y + event.widget.winfo_height() > view.canvasy(
+                available
+            ):
+                view.yview_moveto(max(0, y - available // 2) / height)
+
+        for child in frame.winfo_children():
+            child.bind("<FocusIn>", visible)
     root.bind("<Return>", accept)
     root.bind("<Escape>", lambda event: root.destroy())
     root.after(540000 if wif else 240000, root.destroy)
