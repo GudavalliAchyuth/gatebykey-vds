@@ -2,6 +2,14 @@
 
 The public project covers the dedicated VDS installer, connector and their tests. You can contribute without a GateByKey account, hosted gateway or provider key.
 
+## Community Q&A
+
+[Ask a general question](https://github.com/anshin000/gatebykey-vds/issues/new?template=question.yml) or [reply to another contributor](https://github.com/anshin000/gatebykey-vds/issues?q=is%3Aissue%20is%3Aopen%20label%3Aquestion). For a correction or new answer, edit [English](FAQ.md) or [Russian](FAQ.ru.md) and open a pull request. You can contribute in one language. Link the matching question if there is one.
+
+For example, “Does a rejected chat request use my last call?” Give the short answer first, specify which check failed, point to [the quota tests](tests/test_controls.py) and distinguish a denial before dispatch from an attempt with an uncertain result. For documentation changes, check the links and describe how you verified the claim. Use synthetic data only.
+
+**Suspected vulnerability or disclosure?** [Report privately](https://github.com/anshin000/gatebykey-vds/security/advisories/new). Follow [SECURITY.md](SECURITY.md#reporting-a-vulnerability).
+
 ## Provider contributions
 
 Propose a new API destination in **[GateByKey Providers](https://github.com/anshin000/gatebykey-providers)**. You can [suggest any model by name](https://github.com/anshin000/gatebykey-providers/issues/new?template=llm.yml), [vote on existing requests](https://github.com/anshin000/gatebykey-providers/issues?q=is%3Aissue%20is%3Aopen%20label%3Allm) or [propose a technical integration](https://github.com/anshin000/gatebykey-providers/issues/new?template=provider.yml). To contribute a chat profile, follow the [Mistral AI example PR](https://github.com/anshin000/gatebykey-providers/pull/4) and [catalog guide](https://github.com/anshin000/gatebykey-providers/blob/main/CONTRIBUTING.md). Include links to related issues when a change spans both projects.

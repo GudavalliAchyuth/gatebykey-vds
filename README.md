@@ -18,6 +18,7 @@
   <a href="https://github.com/anshin000/gatebykey-vds/actions/workflows/mcp.yml"><img alt="Check MCP" src="https://github.com/anshin000/gatebykey-vds/actions/workflows/mcp.yml/badge.svg?branch=main"></a> &nbsp;
   <a href="https://github.com/anshin000/gatebykey-vds/releases">Releases</a> ·
   <a href="LICENSE">Apache 2.0</a> ·
+  <a href="FAQ.md">Q&amp;A</a> · <a href="FAQ.ru.md">Вопросы и ответы</a> ·
   <a href="SECURITY.md">Security</a> ·
   <a href="CONTRIBUTING.md">Contribute</a> ·
   <a href="https://gatebykey.com/">GateByKey.com</a>
@@ -30,6 +31,8 @@
 [Choose a provider](docs/providers.md) · [Suggest any LLM](https://github.com/anshin000/gatebykey-providers/issues/new?template=llm.yml) · [Request a payment provider](https://github.com/anshin000/gatebykey-providers/issues/new?template=provider.yml) · [Connect an agent](integrations/mcp/README.md) · [Optional OpenBao protection](OPENBAO.md)
 
 > **Release candidate for public review.** Start with synthetic credentials. The [encrypted chat](https://gatebykey.com/#llm-demo), [checkout](https://gatebykey.com/#demo) and local policy demos make no live purchases or model calls.
+
+**What if the relay, your application or the VDS is compromised?** [Compare the risks and controls](FAQ.md#security) · [Ask a question](https://github.com/anshin000/gatebykey-vds/issues/new?template=question.yml) · [Contribute an answer](CONTRIBUTING.md#community-qa). [Report suspected vulnerabilities privately](https://github.com/anshin000/gatebykey-vds/security/advisories/new).
 
 ## Integrate with Claude Code
 

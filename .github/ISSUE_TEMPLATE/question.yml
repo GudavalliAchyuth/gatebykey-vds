@@ -1,0 +1,18 @@
+name: Ask a question or suggest an answer
+description: Help improve the GateByKey Q&A about security, setup, providers or payments.
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This form is public.** For a possible vulnerability or exposure, [report privately](https://github.com/anshin000/gatebykey-vds/security/advisories/new). Never include keys, codes, customer details, real prompts, payment data, logs or screenshots.
+
+        Check the [Q&A](https://github.com/anshin000/gatebykey-vds/blob/main/FAQ.md) or [русскую версию](https://github.com/anshin000/gatebykey-vds/blob/main/FAQ.ru.md). You can ask in your own language. Put your question in the title or name the answer you want to improve. You're welcome to [answer an open question](https://github.com/anshin000/gatebykey-vds/issues?q=is%3Aissue%20is%3Aopen%20label%3Aquestion) too.
+  - type: textarea
+    id: context
+    attributes:
+      label: Context or suggested answer
+      description: Optional. Name the mode or topic, use a made-up example and link a public document or test if available.
+      placeholder: Does a rejected chat request use my last call if the requested token limit is too high?
+    validations:
+      required: false

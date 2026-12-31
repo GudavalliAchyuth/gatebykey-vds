@@ -3,6 +3,8 @@
 !/.gitattributes
 !/LICENSE
 !/README.md
+!/FAQ.md
+!/FAQ.ru.md
 !/SECURITY.md
 !/setup.sh
 !/gate_connector/
@@ -55,6 +57,7 @@
 !/CONTRIBUTING.md
 !/.github/ISSUE_TEMPLATE/
 !/.github/ISSUE_TEMPLATE/bug_report.md
+!/.github/ISSUE_TEMPLATE/question.yml
 !/.github/ISSUE_TEMPLATE/config.yml
 !/.github/pull_request_template.md
 !/examples/
