@@ -1,0 +1,12 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.gatebykey/chat",
+  "description": "Local MCP tool for project-scoped text chat with the provider key on your VDS.",
+  "repository": {
+    "url": "https://github.com/anshin000/gatebykey-vds",
+    "source": "github",
+    "subfolder": "integrations/mcp"
+  },
+  "version": "0.3.0-rc.2",
+  "websiteUrl": "https://gatebykey.com/docs/mcp/"
+}
