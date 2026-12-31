@@ -8,6 +8,16 @@ The owner enters provider credentials and TOTP codes in a local window. The clie
 
 The local profile signing key authorizes new bindings for one user. Keep it separate from source code. Each binding has independent signing material, an encrypted credential and its own authenticator entry. Workloads of the same user share a worker identity and rolling limits. Separate customers must use separate profiles.
 
+## Internal security audit
+
+On 31 December 2026, we completed an internal security audit of GateByKey Cloud and the VDS connector. The review covered [connector revision 5374df3](https://github.com/anshin000/gatebykey-vds/tree/5374df364cd8a3d5d431290867c4ec672c62fdd2) and the [pinned provider catalog](https://github.com/anshin000/gatebykey-providers/tree/d11e74e90120d7279d525ef8206d644a3cbaec8d).
+
+- In an isolated environment with synthetic credentials, we checked access across separate Cloud profiles. Requests for another profile’s credentials, jobs or files were denied. Revoking one connection left the others usable.
+- We checked owner approval for paid generation. A changed prompt, a changed estimate or a replayed approval did not start a new job in the simulation. We corrected how reported cost overruns count against the next reservation and added a [regression test](tests/test_media.py).
+- In the live Cloud service, we registered and revoked temporary connections and checked authenticator confirmation with synthetic credentials.
+
+The review used simulated provider responses for paid operations. Actual charges can exceed estimates. Keep spending limits at the provider. This was an internal assessment by the project, without an independent penetration test.
+
 ## Your VDS
 
 Use a dedicated server. Review the installer and source through a trusted channel. Keep system updates, DNS, clock synchronization and the provider recovery console under your control.
