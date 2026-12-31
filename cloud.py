@@ -124,6 +124,27 @@ def verify_binding(sdk, packet, answer, temporary, *, pin=None):
     return node, proof, secret
 
 
+def registration(sdk, key, fields):
+    """Authorize one fresh application binding without sharing the profile signing key."""
+    import fcntl
+
+    directory = connect.private(Path.home() / ".gatebykey")
+    path = directory / "cloud-owner.key"
+    fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        if not path.exists():
+            write(path, sdk.SigningKey.generate().encode(), new=True)
+        identity = sdk.SigningKey(read(path, limit=32, private=True))
+    finally:
+        os.close(fd)
+    user = identity.verify_key.encode().hex()
+    proof = sdk.sign(
+        identity, "gbk-cloud-user-v1", dict(user=user, registration=sdk.digest(fields))
+    )
+    return sdk.sign(key, "gbk-cloud-register-v1", dict(**fields, membership=proof))
+
+
 def provision(args, root, home, index):
     wif = getattr(args, "wif", False)
     minimum = 1 if wif else 2
@@ -176,7 +197,7 @@ def provision(args, root, home, index):
         max_calls=args.max_calls,
         token_hash=hashlib.sha256(token.encode()).hexdigest(),
     )
-    packet = sdk.sign(key, "gbk-cloud-register-v1", data)
+    packet = registration(sdk, key, data)
     try:
         answer = (runtime.bridge.WifBridge if wif else runtime.bridge).cloud_call(
             sdk, "register", packet

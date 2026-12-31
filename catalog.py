@@ -140,7 +140,7 @@ def options(config):
         )
     else:
         summary += f"{config['max_tokens']} output tokens"
-    summary += " · 10/min · 5000/24h"
+    summary += " · Cloud profile 10/min · 5000/24h"
     if config["max_calls"]:
         summary += " · total " + str(config["max_calls"])
     return dict(pin=pins()[1], summary=summary)
@@ -167,8 +167,15 @@ def register(home, settings):
     fields.update(
         {k: settings[k] for k in ("provider", "model", "max_tokens", "max_calls")}
     )
-    packet = sdk.sign(key, "gbk-cloud-register-v1", fields)
-    answer = Channel.cloud_call(sdk, "register", packet)
+    packet = cloud.registration(sdk, key, fields)
+    try:
+        answer = Channel.cloud_call(sdk, "register", packet)
+    except cloud.HTTPError as error:
+        if error.code == 409:
+            raise Review("cloud_free_registration_paused") from None
+        if error.code == 429:
+            raise Review("cloud_profile_or_rate_limit") from None
+        raise Review("registration_unconfirmed") from None
     node, proof, seed = cloud.verify_binding(sdk, packet, answer, temporary, pin=pin)
     del temporary
     cfg = dict(

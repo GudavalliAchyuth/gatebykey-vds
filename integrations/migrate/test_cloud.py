@@ -13,6 +13,47 @@ from integrate import Review, runtime
 
 
 class BetaTests(unittest.TestCase):
+    def test_one_profile_signs_distinct_bindings(self):
+        import hashlib
+        import json
+        from nacl.signing import SigningKey, VerifyKey
+
+        def encode(data):
+            return json.dumps(data, sort_keys=True).encode()
+
+        def sign(key, scope, data):
+            return dict(
+                data=data, sig=key.sign(scope.encode() + encode(data)).signature.hex()
+            )
+
+        from types import SimpleNamespace
+
+        sdk = SimpleNamespace(
+            SigningKey=SigningKey,
+            sign=sign,
+            digest=lambda x: hashlib.sha256(encode(x)).hexdigest(),
+        )
+        with (
+            tempfile.TemporaryDirectory() as work,
+            patch.object(Path, "home", return_value=Path(work).resolve()),
+        ):
+            packets = [
+                cloud.registration(sdk, SigningKey.generate(), dict(account=str(i)))
+                for i in range(2)
+            ]
+            first, second = [p["data"]["membership"] for p in packets]
+            self.assertEqual(first["data"]["user"], second["data"]["user"])
+            self.assertNotEqual(
+                first["data"]["registration"], second["data"]["registration"]
+            )
+            VerifyKey(bytes.fromhex(first["data"]["user"])).verify(
+                b"gbk-cloud-user-v1" + encode(first["data"]),
+                bytes.fromhex(first["sig"]),
+            )
+            path = Path.home() / ".gatebykey/cloud-owner.key"
+            self.assertEqual(path.stat().st_mode & 0o077, 0)
+            self.assertNotIn(path.read_bytes().hex(), repr(packets))
+
     def test_mode_is_bound_to_owner_proof(self):
         from types import SimpleNamespace
 

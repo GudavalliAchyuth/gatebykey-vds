@@ -8,6 +8,8 @@ OpenAI bills your own project. Use a dedicated service account and configure tru
 Подключи этот Python-проект к GateByKey Cloud через OpenAI WIF по инструкции WIF.md из https://github.com/anshin000/gatebykey-vds. Проверь совместимость, запусти регистрацию и проверку. Я сам настрою доверие и подтвержу один короткий тест в локальном окне. Не читай ключи, QR, экран, коды и файлы привязки. Не меняй модель и не используй API-ключ как запасной вариант.
 ```
 
+WIF shares the same Cloud user seat and request limits as the [other integrations](INTEGRATIONS.md). Use the same OS user and home directory. A profile can have one WIF binding at a time.
+
 ## Claude Code prompt
 
 ```text
