@@ -4,7 +4,7 @@
 
 <p align="center"><strong>Let apps call AI models and create checkout links while provider keys stay on your own server.</strong></p>
 
-**[Try Cloud Free with one prompt →](CLOUD.md)** Open beta for 16 test projects. No VDS or API key needed. The simulator returns a fixed response. Confirm locally with Google Authenticator. [Промпт на русском](CLOUD.md#промпт-для-claude-code).
+**[Try Cloud Free with one prompt →](CLOUD.md)** The open beta accepts 16 test projects. Use a disposable Python project on a Linux desktop with Python 3.12+, Git, Tk and an X display. Confirm locally with an authenticator app. The simulator always returns `GBK_CLOUD_TEST_OK` without calling a model. [Промпт на русском](CLOUD.md#промпт-для-claude-code).
 
 <p align="center">
   <a href="PROMPTS.md"><strong>Copy a prompt · Промпты</strong></a> &nbsp; · &nbsp;
@@ -33,6 +33,21 @@
 > **Release candidate for public review.** Start with synthetic credentials. The [encrypted chat](https://gatebykey.com/#llm-demo), [checkout](https://gatebykey.com/#demo) and local policy demos make no live purchases or model calls.
 
 **What if the relay, your application or the VDS is compromised?** [Compare the risks and controls](FAQ.md#security) · [Ask a question](https://github.com/anshin000/gatebykey-vds/issues/new?template=question.yml) · [Contribute an answer](CONTRIBUTING.md#community-qa). [Report suspected vulnerabilities privately](https://github.com/anshin000/gatebykey-vds/security/advisories/new).
+
+## Choose a connection
+
+| What you want to do | Start here | What you need |
+| --- | --- | --- |
+| Test a Python integration without a VDS or provider key | [Cloud Free](CLOUD.md) | A test project, a Linux desktop and local confirmation. Use the `main` branch. The [VDS v0.3.0-rc.2 archive](https://github.com/anshin000/gatebykey-vds/releases/tag/v0.3.0-rc.2) predates the simulator. |
+| Call one fixed OpenAI model from Python on your own infrastructure | [Free](FREE.md) | Your own VDS, an OpenAI key and a supported Linux project. Machine registration needs no dashboard login. You pay for server and model usage. |
+| Set up the same type of chat on an existing rental or Studio node | [Connect preview](CONNECT.md) | The project owner approves the app in the dashboard and the operator authorizes its profile. A live test call may incur charges. |
+| Set your own chat or one-time checkout policy | [Private setup](https://gatebykey.com/quickstart/#manual-private) | A dashboard account, authenticator, VDS and an approved [provider profile](docs/providers.md). The application SDK comes from the dashboard. |
+
+**Choosing a provider?** The [catalog bundled with this release](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.2/CATALOG.md) marks ArliAI and DeepSeek as experimental. The [offline profile tests](tests/test_provider_catalog.py) use simulated provider responses.
+
+**Adding a tool to a coding agent?** The [MCP bridge](integrations/mcp/README.md) exposes `gatebykey_chat(prompt)` for a configured project. The agent still needs its own model access and can read tool inputs and results. Try the [offline policy demo](examples/agent-policy/README.md) without a provider account.
+
+The open-source connector runs on the VDS. The hosted relay carries encrypted Private chat and sees routing metadata. The model provider receives readable text. Checkout uses signed order data. The [documented chat format](https://gatebykey.com/docs/#input) supports text with a single response. Changing the OpenAI base URL alone does not enable encryption. Streaming, images and model tool calls are outside this format. Call and output-token limits do not guarantee a maximum provider bill.
 
 ## Integrate with Claude Code
 
