@@ -99,3 +99,10 @@
 !/gate_connector/provider_data.py
 !/tests/test_provider_catalog.py
 !/docs/providers.md
+!/cloud.py
+!/owner.py
+!/authority.pub
+!/cloud.pub
+!/CLOUD.md
+!/requirements-cloud.txt
+!/integrations/migrate/test_cloud.py

@@ -46,12 +46,16 @@ def download():
         conn.close()
 
 
-def load(home, install=False):
+def load(home, install=False, *, pinned_archive=None):
     sdk = home / "sdk"
     folder = sdk / "gate_connector"
     if install:
-        data = download()
+        data = download() if pinned_archive is None else pinned_archive
         need(hashlib.sha256(data).hexdigest() == SDK_HASH, "sdk_version_mismatch")
+        if pinned_archive is not None:
+            sdk.mkdir(mode=0o700)
+            write(sdk / "cloud.zip", data, new=True)
+            return runtime.bridge.load_sdk(sdk, cloud=True)
         folder.mkdir(parents=True, mode=0o700)
         with ZipFile(io.BytesIO(data)) as archive:
             for name in SDK_FILES:
@@ -254,6 +258,7 @@ def cleanup(home):
     folder = home / "sdk" / "gate_connector"
     for name in SDK_FILES:
         (folder / name).unlink(missing_ok=True)
+    (home / "sdk" / "cloud.zip").unlink(missing_ok=True)
     for name in ("app.key", "binding.json", "client.json"):
         (home / name).unlink(missing_ok=True)
     for path in (folder, home / "sdk", home):

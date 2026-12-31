@@ -4,6 +4,8 @@
 
 <p align="center"><strong>Let apps call AI models and create checkout links while provider keys stay on your own server.</strong></p>
 
+**[Try Cloud Free with one prompt →](CLOUD.md)** Open beta for 16 test projects. No VDS or API key needed. The simulator returns a fixed response. Confirm locally with Google Authenticator. [Промпт на русском](CLOUD.md#промпт-для-claude-code).
+
 <p align="center">
   <a href="PROMPTS.md"><strong>Copy a prompt · Промпты</strong></a> &nbsp; · &nbsp;
   <a href="examples/agent-policy/README.md">Offline MCP demo</a> &nbsp; · &nbsp;

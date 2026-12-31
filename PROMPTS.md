@@ -4,6 +4,14 @@
 
 ## EN
 
+**[Cloud Free open beta](CLOUD.md)** for a disposable project without a VDS. Simulator only. Confirm in the local window.
+
+```text
+Connect this disposable Python project to GateByKey Cloud Free using https://github.com/anshin000/gatebykey-vds/blob/main/CLOUD.md. Simulator only. Register the project, wait for me to confirm in the local window and verify the connection. Never read credentials or request keys or codes.
+```
+
+### Free on your VDS
+
 Open the Python app directory in Claude Code or Codex. Copy one block into the chat. Replace `my-vds` with your verified SSH alias where shown. Never paste an API key in the prompt.
 
 For installation, use a stopped development checkout and review [the requirements](FREE.md#before-the-agent-runs). GateByKey Free supports Python text chat with one fixed OpenAI model. Registration is automatic. You cover the VDS and model usage.
@@ -74,6 +82,14 @@ edit the project, revoke access or call a model.
 ```
 
 ## RU
+
+**[Cloud Free без VDS](CLOUD.md)** для тестовой копии проекта. Только имитатор. Подтвердите подключение в локальном окне.
+
+```text
+Подключи GateByKey Cloud Free к этой тестовой копии Python-проекта по https://github.com/anshin000/gatebykey-vds/blob/main/CLOUD.md. Только имитатор. Зарегистрируй проект, дождись моего подтверждения в локальном окне и проверь подключение. Не читай секреты и не запрашивай ключи или коды.
+```
+
+### Free на своём VDS
 
 Откройте каталог Python-проекта в Claude Code или Codex. Скопируйте один блок в чат. Если в нём есть `my-vds`, замените его на свой проверенный SSH-алиас. Никогда не вставляйте API-ключ в промпт.
 

@@ -1,5 +1,9 @@
 """App-side GateByKey chat tool. No listener, provider credential or payment operations."""
 import argparse
+import hashlib
+import http.client
+import io
+import ssl
 import asyncio
 import getpass
 import json
@@ -8,10 +12,13 @@ import os
 from pathlib import Path
 import re
 import sys
+import time
 from urllib.error import HTTPError
 from uuid import UUID, uuid4
 
+SDK_HASH = "c7d87e836c0264bd77949dd9761006ed75c37600ea0e8cfbb3260e4cbd90f249"
 BASE = "https://gatebykey.com"
+CLOUD_BASE = BASE + "/cloud-beta"
 TOOL = "gatebykey_chat"
 ROUTE = ("project", "account", "tenant", "node")
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["prompt"],
@@ -34,9 +41,70 @@ def protected(path, directory=False):
         require(st.st_size <= 65536)
 
 
-def load_sdk(root):
+def verified_sdk(root):
+    # Cloud imports the pinned archive directly. Standalone bytecode caches are never loaded.
+    protected(root, directory=True)
+    require(root.resolve() == root and {p.name for p in root.iterdir()} == {"cloud.zip"})
+    archive = root / "cloud.zip"
+    protected(archive)
+    require(archive.stat().st_nlink == 1)
+    return hashlib.sha256(archive.read_bytes()).hexdigest() == SDK_HASH
+
+
+def cloud_exchange(*, action=None, body=None, token=None):
+    # HTTPS only. Never follow a redirect with a client token.
+    # The SDK digest and both signing identities are pinned separately.
+    context = ssl.create_default_context()
+    context.minimum_version = ssl.TLSVersion.TLSv1_3
+    conn = http.client.HTTPSConnection("gatebykey.com", timeout=30, context=context)
+    try:
+        if action is None:
+            require(body is None and token is None)
+            conn.request("GET", "/cloud-beta/connect/sdk.zip")
+            limit = 500000
+        else:
+            require(action in ("register", "submit", "result", "check", "revoke","activate","rotate","renew"))
+            require(0 < len(body) <= 65536)
+            headers = {"Content-Type": "application/json"}
+            if action != "register":
+                require(re.fullmatch(r"[a-zA-Z0-9_-]{43}", token))
+                headers["Authorization"] = "Bearer " + token
+            else:
+                require(token is None)
+            conn.request("POST", "/cloud-beta/relay/" + action + "/", body, headers)
+            limit = 98304
+        with conn.getresponse() as r:
+            raw = r.read(limit + 1)
+            require(len(raw) <= limit)
+            if r.status != 200:
+                raise HTTPError(CLOUD_BASE, r.status, "Cloud refused request", {}, io.BytesIO(raw))
+            return raw
+    finally:
+        conn.close()
+
+
+def cloud_call(sdk, action, packet, token=None):
+    raw = cloud_exchange(action=action, body=sdk.encode(packet), token=token)
+    return sdk.decode(raw.decode())
+
+
+def load_sdk(root, home=None, *, cloud=False):
+    # Verify managed application installations before the first SDK import.
+    if home is not None:
+        protected(home, directory=True)
+        protected(home / "client.json")
+        config = json.loads((home / "client.json").read_text(encoding="utf-8-sig"))
+        if config.get("tier") == "cloud-sandbox" or config.get("url") == CLOUD_BASE:
+            require(root == home / "sdk")
+            cloud = True
+
     # The dashboard application SDK and the VDS package share a module name.
-    require(root.is_absolute() and (root / "gate_connector/selfhost.py").is_file())
+    require(root.is_absolute())
+    if cloud:
+        require(verified_sdk(root))
+        root = root / "cloud.zip"
+    else:
+        require((root / "gate_connector/selfhost.py").is_file())
     sys.path.insert(0, str(root.resolve()))
     try:
         from gate_connector import selfhost
@@ -51,7 +119,12 @@ def read_config(home, sdk):
     protected(home, directory=True)
     protected(home / "client.json")
     config = sdk.decode((home / "client.json").read_text(encoding="utf-8-sig"))
-    require(config.get("url") == BASE and config.get("operation") == "chat")
+    if config.get("tier") == "cloud-sandbox":
+        require(config.get("url") == CLOUD_BASE and "lease" not in config)
+        require(config["tenant"] == "cloud-" + config["project"])
+    else:
+        require(config.get("url") == BASE and config["tenant"] != "cloud-" + config["project"])
+    require(config.get("operation") == "chat")
     for field in ("account", "project"):
         require(str(UUID(config[field])) == config[field])
     require(re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", config["tenant"]))
@@ -86,6 +159,23 @@ def configure(home, sdk, node, model, maximum):
     with (home / "binding.json").open("x", encoding="utf-8") as f:
         json.dump({"policy": policy, "project_key": token}, f)
     print("Binding saved. Restart the MCP client after any local configuration change.")
+
+
+def transport_options(config, signer, sdk):
+    if config.get("tier") != "cloud-sandbox":
+        return {}
+
+    def send(base, action, packet, token):
+        require(base == CLOUD_BASE and action in ("submit", "result"))
+        if action == "result":
+            require(set(packet) == {"ref"})
+            packet = sdk.sign(signer, "gbk-cloud-result-v1", dict(
+                node=config["node"], account=config["account"],
+                expires=int(time.time()) + 60, ref=packet["ref"],
+            ))
+        return cloud_call(sdk, action, packet, token)
+
+    return {"transport": send}
 
 
 class Bridge:
@@ -124,7 +214,8 @@ class Bridge:
                    "messages": [{"role": "user", "content": prompt}]}
         result = {"request_id": ref, "status": "unknown"}
         try:
-            answer = self.sdk.submit(config, signer, token, ref, payload, trusted_node=policy["node"])
+            answer = self.sdk.submit(config, signer, token, ref, payload, trusted_node=policy["node"],
+                                     **transport_options(config, signer, self.sdk))
             status = answer["status"]
             if status in STATES:
                 if status == "completed":
@@ -219,7 +310,7 @@ def main():
         if args.client:
             print(client_config(args.client, args.home, args.sdk))
             return
-        sdk = load_sdk(args.sdk)
+        sdk = load_sdk(args.sdk, args.home)
         if args.configure:
             configure(args.home, sdk, args.node, args.model, args.max_tokens)
             return

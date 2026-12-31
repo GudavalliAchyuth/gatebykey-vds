@@ -18,7 +18,7 @@ spec.loader.exec_module(bridge)
 
 
 def context(home, sdk_root):
-    sdk = bridge.load_sdk(sdk_root)
+    sdk = bridge.load_sdk(sdk_root, home)
     return sdk, bridge.Bridge(home, sdk).settings()
 
 
@@ -53,6 +53,7 @@ def request(ctx, *, model, messages, max_tokens=_DEFAULT):
             ref,
             dict(model=model, messages=messages, max_tokens=max_tokens),
             trusted_node=policy["node"],
+            **bridge.transport_options(config, signer, sdk),
         )
         state = answer["status"]
         if state == "completed":

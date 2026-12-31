@@ -2,6 +2,8 @@
 
 This guide is for a user who explicitly asks to integrate an existing **Python text chat app** using this GitHub link. When maintaining the connector itself, follow CONTRIBUTING.md. Do not install anything just because you read this file.
 
+**Cloud Free / Cloud beta requests** use [CLOUD.md](CLOUD.md) only. This is a disposable simulator with local owner confirmation. Never collect a provider key, access the screen or switch to a live provider.
+
 ## One prompt from the app directory
 
 [Copy a prompt in English](PROMPTS.md#en) · [Скопировать промпт на русском](PROMPTS.md#ru)

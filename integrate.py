@@ -110,7 +110,12 @@ def verify_bundle(root, key_name, ready):
         old_bridge = name == "_bridge.py" and hashlib.sha256(data).hexdigest() == (
             "7e42cc0b3c2e3aeeea8dacdd8473a6e4d493caeb46fb5d1eb5c56e2b35482b8f"
         )
-        need(legacy or old_bridge or data == origin.read_bytes(), "runtime_changed")
+        previous = {
+            "__init__.py": "5d70b1f95a67a95ce7ab8866d904e1c560086b9c3c1b374ab8078101ca7c2e6f",
+            "_bridge.py": "f8cd7476f5054aa203779e0330f9f8092467b0fcd523244198664b228a413d04",
+        }
+        known = name in previous and hashlib.sha256(data).hexdigest() == previous[name]
+        need(legacy or old_bridge or known or data == origin.read_bytes(), "runtime_changed")
     saved = json.loads(read(package / "prepared.json"))
     need(
         ready
